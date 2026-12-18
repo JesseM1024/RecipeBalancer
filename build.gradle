@@ -164,6 +164,9 @@ tasks.named('jar') {
 // 测试结束后自动把 jar 部署到实机 HMCL 实例（见文件末尾 deployToTestInstance）。
 tasks.named('test') {
     useJUnitPlatform()
+    // test 的 finalizer deployToTestInstance 依赖 reobfJar，而 reobfJar 又是 jar 的 finalizer；
+    // 若 test 不显式依赖 jar，Gradle 在调度 finalizer 链时会死锁（Unable to make progress）。
+    dependsOn tasks.named('jar')
     finalizedBy 'deployToTestInstance'
     testLogging {
         events 'failed', 'skipped'
