@@ -1,8 +1,11 @@
+import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+
 plugins {
     id 'java-library'
     // 1.18.2 分支：MDG 主插件只支持 NeoForge 1.20.2+，1.18.2 没有 NeoForge，
     // 走同一家官方的 legacy 插件（官方支持 Forge 1.17–1.20.1）。
     id 'net.neoforged.moddev.legacyforge' version '2.0.147'
+    id 'com.gradleup.shadow' version '9.2.2' apply false
     id 'idea'
 }
 
@@ -59,11 +62,29 @@ legacyForge {
 
 configurations {
     runtimeClasspath.extendsFrom localRuntime
-    // 只用于“解包进模组 jar”的库；不参与 mod 依赖声明
-    shaded
+    commonsMath
     // jeiModern 源码集专用：高版本 JEI（10.x）才有的 API
     jeiModernCompile
 }
+
+// 将求解库隔离到模组自己的包名，避免与其他 Forge 模组的 Commons Math 冲突。
+def relocatedCommonsMath = tasks.register('relocateCommonsMath', ShadowJar) {
+    configurations = project.configurations.named('commonsMath').map { [it] }
+    archiveFileName = 'commons-math3-relocated.jar'
+    destinationDirectory = layout.buildDirectory.dir('bundled-libs')
+    relocate 'org.apache.commons.math3', 'com.jessetech.recipebalancer.internal.math3'
+    relocate 'assets.org.apache.commons.math3', 'assets.com.jessetech.recipebalancer.internal.math3'
+    exclude 'META-INF/maven/**'
+}
+
+// dev 运行与正式 JAR 共用同一份重定位输出。
+def commonsMathClasses = layout.buildDirectory.dir('relocated-commons-math')
+def unpackCommonsMath = tasks.register('unpackCommonsMath', Sync) {
+    from(relocatedCommonsMath.flatMap { it.archiveFile }.map { zipTree(it) })
+    into commonsMathClasses
+    exclude 'META-INF/MANIFEST.MF'
+}
+sourceSets.main.output.dir(commonsMathClasses, builtBy: unpackCommonsMath)
 
 // legacy 线专用：1.18.2 生产环境是 SRG 映射，本地依赖的 mod jar 也需要
 // 从 SRG 重映射到官方映射后才能参与编译/运行（本项目管理内无 mod 依赖，属预防性配置）。
@@ -89,11 +110,10 @@ dependencies {
 
     // ------------------------------------------------------------------
     // LP 求解器：Apache Commons Math（纯 Java simplex）。
-    // implementation：dev 运行期 classpath；
-    // shaded：构建时把类**直接解包进模组 jar**（不依赖 JarJar/嵌套 jar）。
+    // 迁到模组私有包名后打包，避免与其他模组的 Commons Math 发生模块冲突。
     // ------------------------------------------------------------------
-    implementation 'org.apache.commons:commons-math3:3.6.1'
-    shaded 'org.apache.commons:commons-math3:3.6.1'
+    commonsMath 'org.apache.commons:commons-math3:3.6.1'
+    compileOnly files(relocatedCommonsMath)
 
     // ------------------------------------------------------------------
     // Gson：core/io 场景 JSON 序列化。
@@ -129,21 +149,21 @@ sourceSets {
     }
 }
 
-// 把 shaded 库的 class 直接并入模组 jar；排除 META-INF 避免签名/清单冲突。
+// 重定位后的 commons-math3 通过 sourceSets.main.output 进入 jar（见上方 unpackCommonsMath）。
 tasks.named('jar') {
-    from({ configurations.shaded.collect { zipTree(it) } }) {
-        exclude 'META-INF/**'
-        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    }
     // jeiModern（10.x 专属）只进产物 jar，老版本 JEI 上不会被加载。
     // 不能挂进 sourceSets.main.output —— 那会让 compileJeiModernJava 与 classes 互相依赖。
     dependsOn 'compileJeiModernJava'
     from sourceSets.jeiModern.output
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
 // 纯 JVM 测试：不依赖 runClient / MDG 的 dev 运行时。
 tasks.named('test') {
     useJUnitPlatform()
+    // test 的 finalizer deployToTestInstance 依赖 reobfJar，而 reobfJar 又是 jar 的 finalizer；
+    // 若 test 不显式依赖 jar，Gradle 在调度 finalizer 链时会死锁（Unable to make progress）。
+    dependsOn tasks.named('jar')
     finalizedBy 'deployToTestInstance'
     testLogging {
         events 'failed', 'skipped'
