@@ -159,6 +159,9 @@ jar.finalizedBy('reobfJar')
 // 纯 JVM 测试：不依赖 runClient / FG3 的 dev 运行时。
 test {
     useJUnitPlatform()
+    // test 的 finalizer deployToTestInstance 依赖 reobfJar，而 reobfJar 又是 jar 的 finalizer；
+    // 若 test 不显式依赖 jar，Gradle 在调度 finalizer 链时会死锁（Unable to make progress）。
+    dependsOn 'jar'
     finalizedBy 'deployToTestInstance'
     testLogging {
         events 'failed', 'skipped'
