@@ -1,10 +1,10 @@
 # JEI 兼容说明（1.21.1 / NeoForge / JEI 19.x）
 
-适用分支：`main`（产物 `recipebalancer-0.3.0-1.21.1.jar`）
+适用分支：`main`（产物 `recipebalancer-0.4.3-1.21.1.jar`）
 
 - 编译基线：`libs/jei-api/jei-1.21.1-common-api-19.8.4.110.jar`（只允许直接引用该版本已有的 API）；
   19.39+ 才有的能力（配方页按钮 API）放在 `src/jeiNew` 源码集，运行期按类是否存在反射加载。
-- 开发运行期 JEI：`19.39.0.372`；实机实例 `1.21.1-NeoForge` 为 `19.70.0.467`。
+- 开发运行期 JEI：`19.39.0.372`；实机实例 `1.21.1-NeoForge` 为 `19.70.0.460`。
 - 未装 JEI 时本模组必须照常工作：所有 JEI 相关类都只经插件入口加载，界面与求解不依赖 JEI。
 
 ## 1. 文件与职责
@@ -13,7 +13,7 @@
 |---|---|---|
 | `JeiRuntimeHolder` | 持有 `IJeiRuntime`（`Object` 存），`installed()/ready()` | 否 |
 | `JeiScreenSupport` | 补发 `ScreenEvent.Init.Post` + 反射刷新 JEI 面板属性缓存 | 否（纯反射） |
-| `JeiBookmarks` / `JeiBookmarkReader` | 书签导入（反射内部列表，失败返回空表） | 是 |
+| `JeiBookmarks` | 读取 JEI 右侧书签列表（反射内部列表，失败返回空表） | 是 |
 | `RecipeBalancerJeiPlugin` | `@JeiPlugin` 注册入口 | 是 |
 | `ClientEditorMenu` | 纯客户端「零槽位空菜单」（`MenuType` 自造不注册、`containerId=0x7FFF`） | 否 |
 | `RbContainerScreen` | 容器界面基类：中和点槽/标签/关闭链路 | 否 |
@@ -23,6 +23,12 @@
 | `JeiGhostHighlights` | 拖拽高亮矩形快照（绝对坐标），`draw(GuiGraphics,...)` | 否 |
 | `JeiHoverKeys` / `JeiLegacyClickHandler` | 悬停槽位 → 可点击配料（容器处理器为主，全局处理器兜底） | 是 |
 | `JeiCraftableSlots` / `JeiButtonSkin` / `JeiLegacyRecipeButton` | 配方库标蓝、配方页按钮（装饰器兜底路线） | 是 |
+| `JeiAutoRecipe` | 编码区右键「自动撰写」：单配方直接导入并写入配方库，多配方打开 JEI 列表 | 是 |
+| `JeiPatternImporter` | 将 JEI 配方转换为编码样板（输入/输出/设备/耗时预填） | 是 |
+| `JeiIngredientMapper` | JEI ingredient → 可持久化 key + 数量（物品用 count，流体等按 mB/1000 转为桶） | 是 |
+| `JeiIngredientRenderer` | 用 JEI 自带的 ingredient renderer 渲染非物品图标与 tooltip | 是 |
+| `JeiMachineTimes` | 运行时实例化机器实体读取基础耗时，按类别 uid 缓存 | 是 |
+| `JeiRecipeTime` | 从 JEI 原始配方对象推断耗时（原版烹饪 / 已知模组方法 / 反射 / 机器基础耗时） | 是 |
 
 ## 2. 一级界面容器化
 

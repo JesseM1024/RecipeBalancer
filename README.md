@@ -1,29 +1,33 @@
 # RecipeBalancer
 
 MC 1.21.1 + NeoForge 21.1.209 **纯客户端**模组：产线配平自动计算器。
-按下快捷键打开游戏内原生图形界面（输入自动保存到 `config/recipebalancer/scenarios/autosave.json`，
-**没填完目标产物也会保存**，下次打开自动恢复），可视化录入配方（物品可从背包 / JEI 标记，或从 JEI
+按下快捷键打开游戏内原生图形界面（输入自动保存到 `<游戏目录>/RecipeBalancer/autosave.json`，
+**没填完目标产物也会保存**，下次打开自动恢复；已保存的工作区也在 `<游戏目录>/RecipeBalancer/`
+下，旧版本 `config/recipebalancer/scenarios/` 只在首次启动时迁移），可视化录入配方（物品可从背包 / JEI 标记，或从 JEI
 配方一键写入），用线性规划求稳态配方速率与机器并行数，**支持循环配方**
 （SCC 亏损检测 + 完美循环最小启动投料）；流程图用 `GuiGraphics` 绘制。
 
-## 流程图启动动画配置
+## 配置
 
-编辑：
+流程图与 JEI 导入的客户端配置统一在 NeoForge 配置文件 `config/recipebalancer-client.toml`
+（也可从模组列表的「Config」按钮打开自带编辑器，保存后生效）：
 
-`config/recipebalancer/graph-animation.properties`
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| `nodeGap` | 32.0 | 分层布局同列相邻节点的附加行距（像素） |
+| `edgeLength` | 128.0 | 列与列之间的距离基准（像素） |
+| `forceIdeal` | 0.3 | 弹性布局理想边长系数（相对 `edgeLength`） |
+| `minEdgeLength` | 96.0 | 弹性布局中相连节点的最小中心距（像素） |
+| `edgeSaturation` | 0.5 | 连线降饱和强度（0 = 原色，1 = 纯灰） |
+| `edgeOpacity` | 1.0 | 普通连线基础不透明度 |
+| `dimOpacity` | 0.1 | 高亮某节点时其余连线的不透明度 |
+| `zoomMin` / `zoomMax` | 0.1 / 3.0 | 流程图缩放上下限 |
+| `jei.prefillRecipeTime` | true | JEI 导入时把可推断的源配方耗时预填到耗时格 |
+| `jei.prefillRecipeTimeReflection` | true | 允许按方法名/字段名反射猜测未专门适配模组的耗时 |
+| `jei.prefillMachineBaseTime` | true | 允许运行时实例化机器实体读取其基础耗时 |
 
-```properties
-stepsPerSecond=128
-durationSeconds=1.0
-stepDistance=32.0
-nodeGap=32
-edgeLength=128
-```
-
-- 约 1 秒热读取，无需重启；
-- `stepsPerSecond`、`stepDistance` 可在动画中生效；
-- `durationSeconds` 在下一次打开流程图时生效；
-- `nodeGap`、`edgeLength` 在创建流程图时读取，重新打开结果页生效。
+耗时/用量编辑界面的快捷系数槽位保存在 `config/recipebalancer/ui_factors.properties`，
+上次选择的耗时/速率单位保存在 `config/recipebalancer/ui_units.properties`。
 
 ## 语言
 
@@ -42,7 +46,7 @@ edgeLength=128
 
 ## 界面操作
 
-- 顶部：当前**工作区名称**输入框 + 右侧一行 `载入` / `存储`（高度压缩）；下一行是四个参数开关和 `求解`。
+- 顶部：当前**工作区名称**输入框 + 右侧一行 `打开` / `保存` / `新建`（高度压缩）；下一行是四个参数开关和 `求解`。
 - 新配方默认耗时 **1t**；一级显示 3 位小数，编辑框保留 double 的完整精度
   （如 0.00000000001 可完整看到并保存）。
 - 一级大/小数字使用 AE 风格紧凑单位 `f / p / n / μ / m / k / M / G / T / P / E`
@@ -65,7 +69,7 @@ edgeLength=128
 - 面板宽度按内容计算（9 格列表/背包与编码列宽取最大），不再写死固定宽度。
 - 装了 JEI 时，首次打开主界面及用量/耗时/配方集界面都会渲染右侧物品面板。
 - 支持从 JEI 物品列表**拖 ghost** 到编码格/设备格/目标格；JEI 配方页侧边加号可把
-  当前配方原料/产物一键导入编码终端（数量默认 1，设备优先取催化剂，需人工复核）。
+  当前配方原料/产物一键导入编码终端（设备优先取催化剂，耗时在可推断时按配置预填，需人工复核）。
 - 药水/附魔/自定义名等带组件物品会用完整 `ItemStack` 身份保存，不再退化成默认物品；
   悬停显示原生完整 tooltip（效果时长/组件），求解报告也会把长 key 转成
   `物品名 [效果（时长）]`。
@@ -77,18 +81,22 @@ edgeLength=128
 - 流程图中橙色方形是配方，绿色/蓝色/红色/黄色/紫色圆角矩形分别是外部输入/中间产物/
   启动库存/副产物/目标；箭头方向即物流方向，线宽与 **/t** 流量相关。
 - 流程图支持鼠标拖动平移、滚轮缩放；自动 fit 到结果面板。
-- 左键按住**节点**可拖动节点，周围邻居会因斥力/相连弹簧产生局部弹性；
-  松手后局部回弹。空白处拖动仍是平移画布。
-- 布局使用势能最小化：固定边自然长度、节点最短间距、圆环向心约束 +
-  局部能量搜索减少边交叉和边穿节点。
+- 默认采用分层布局（列 = 工艺深度，列内重心排序，回边画成弧线）；结果页可切换
+  「布局: 分层 / 布局: 弹性」。
+- 弹性布局为圆盘初始化 + 斥力/弹簧迭代；左键按住**节点**可拖动节点，弹性布局下
+  周围邻居会随相连弹簧产生局部弹性，松手后回弹；分层布局下节点保持静态。空白处
+  拖动仍是平移画布。
 
 ## 目录
 
 ```
-docs/                 # GOALS / ARCHITECTURE / PROGRESS
+docs/                 # GOALS / ARCHITECTURE / PROGRESS 等文档
 src/main/java/        # com.jessetech.recipebalancer（core/ 求解核心 + mc/ 界面）
+src/jeiNew/java/      # JEI 19.39+ 配方页按钮等新 API 适配源码集
 src/test/java/        # JUnit 5：金标准对拍 / 不变量 / 单元
 src/test/resources/   # scenarios/*.json（输入）+ golden/*.json（Python 快照）
 src/main/templates/   # neoforge.mods.toml 模板（UTF-8 占位符替换）
-src/main/resources/   # web/：仅 HTML 导出模板
+src/main/resources/   # assets/ 语言文件 + icon.png
+libs/jei-api/         # JEI API 编译基线 jar
+tools/                # 辅助脚本
 ```

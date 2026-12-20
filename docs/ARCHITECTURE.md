@@ -35,10 +35,8 @@
 │   jei/JeiRecipeButtonFactory JEI 配方页加号 → 预填编码终端              │
 │   jei/RecipeBalancerJeiPlugin 所有面板 Screen 的 JEI 渲染/拖拽/按钮注册 │
 ├────────────────────────────────────────────────────────────────────────┤
-│ 渲染层  cef/（备选·暂缓，不在主链路；恢复条件见 §二）                     │
-│   CefHost / RbRenderHandler / FrameTexture / InputForwarder / JsBridge │
-├────────────────────────────────────────────────────────────────────────┤
-│ 前端资产  resources/web/（仅 HTML 导出模板：自包含 vis-network）          │
+│ 渲染层  mc/ui/graph/SolveGraphView（流程图绘制 + 分层/弹性布局）         │
+│         cef/ 只保留设计草案，当前未实现（备选·暂缓，见 §二）             │
 ├────────────────────────────────────────────────────────────────────────┤
 │ 求解核心  core/（★ 纯 Java，零 MC/JEI 依赖，M1 先行）                    │
 │   model/    Recipe, Scenario, SolveOptions, SolveResult                │
@@ -48,11 +46,10 @@
 │   bootstrap/PerfectCycleBootstrapper（最小反馈顶点集→启动投料）        │
 │   time/     TimeExpression / TimeUnit / RateUnit（表达式、耗时单位、速率单位）│
 │   model/    RecipePattern（编码草稿：256 原料/16 产物 + 设备 + tick）   │
-│   layout/   LayeredLayout（SCC 凝聚 → 分层 → 交叉最少化，M5）          │
-│   io/       ScenarioJson（Gson；schema 与 Python io.py 同构）          │
+│   io/       ScenarioJson / ScenarioStore / AtomicFiles / PropertiesFile │
 │   report/   TextReporter（文本报告，二级结果页复用）                   │
 ├────────────────────────────────────────────────────────────────────────┤
-│ 数据层  config/recipebalancer/scenarios/*.json（场景持久化，跨版本兼容）│
+│ 数据层  <游戏目录>/RecipeBalancer/*.json（工作区与 autosave，跨版本兼容）│
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -63,7 +60,7 @@
 | **C1** | `core/` 只允许 import `java.*` / `javax.*` / gson / commons-math3 —— **零 MC 依赖** | 金标准测试必须能脱离游戏在纯 JVM 跑；引入 MC 类会把求解测试绑到游戏进程 |
 | **C2** | 物品身份在 `core/` 中是**不透明字符串**（`ItemKey`，如 `item\|minecraft:iron_ingot`）；MC 侧负责 `ItemStack↔String` 映射 | core 被拉进 MC 类型系统；场景 JSON 无法与 Python 版互导 |
 | **C3** | 求解唯一入口 `Balancer.solve(Scenario, SolveOptions)`（对应 Python `solve_production`）；UI 不得旁路装配 LP | 语义分叉，对拍失效 |
-| **C4** | 可视化渲染异常/场景过大 → 退文本报告 + 导出 HTML；编辑/求解/持久化不依赖渲染层 | 渲染层故障导致模组不可用 |
+| **C4** | 可视化渲染异常/场景过大 → 退文本报告；编辑/求解/持久化不依赖渲染层 | 渲染层故障导致模组不可用 |
 | **C5** | JEI 未安装时全部功能照常（仅缺拖拽与配方写入两条录入通道） | 软依赖变硬依赖 |
 | **C6** | `ui/` 只做绘制与事件分发，**不含求解与布局逻辑**（同 tkinter 版"GUI 无逻辑"）；所有计算在 `core/` | 两套实现结果不一致，违背数据保真 |
 | **C7** | `core/` 数值常量与 Python `models.py` 逐一对应（`EXTERNAL_PENALTY=1e6`、`EPS_RAW=1e-12`、`EPS_RATE=1e-10`、`EPS_DEFICIT=1e-9`、`EPS_FLOW=1e-8`、`MAX_EXACT_FVS=12`），禁止"顺手优化" | 任何常量偏移都会使金标准对拍失真 |
@@ -94,25 +91,25 @@ JCEF 降为备选并暂缓。判据：当前需求是"游戏内看见流程图 +
 - **边是 1px 线段**：长边可能穿越节点（R-16）；用分层顺序 + 段间绕行偏移缓解，不做曲线。
 - **文本是 MC 位图字体**：CJK 由字体 provider 提供；缩放时可能发虚（R-15），标签统一在 1.0 缩放下绘制。
 - **无 IME 问题**：输入走原生 `EditBox`，R-04 不适用。
-- **规模上限**：建议 ≤200 节点；超出时退文本报告 + 导出 HTML（C4）。
+- **规模上限**：建议 ≤200 节点；超出时退文本报告（C4）。
 
 ### 渲染管线（原生，M5）
 
 ```
-SolveResult ──> core/layout/LayeredLayout ──> GraphLayout（纯数据：节点矩形 + 边折线 + 标签）
+SolveResult ──> mc/ui/graph/SolveGraphView（内部完成分层/弹性布局与图模型构建）
                                                        │
-MC 渲染线程（Screen.render）                            ▼
-  ui/graph/GraphView：
+MC 渲染线程（SolveScreen.render）                       ▼
+  SolveGraphView.draw：
     pose 平移/缩放 → enableScissor(可视区)
-    → fill 节点底/边框 → drawString 标签 → RenderType.lines 画边
-    → renderItem 画物品图标（不走 PNG/dataUri）
+    → fill 节点底/边框 → drawString 标签 → 画边/连线
+    → 画物品图标（不走 PNG/dataUri）
 ```
 
 - **节点配色**（ARGB 常量，语义锁定，与 pyvis 版一致）：
   绿 `#2ECC71`=外部输入、蓝 `#3498DB`=中间产物、黄 `#F1C40F`=副产物、
   红 `#E74C3C`=启动库存、紫 `#9B59B6`=目标、橙 `#E67E22`=配方。
-- **布局**：SCC 凝聚 → 分层（最长路径分层，长边跨层拆虚拟节点）→ 层内重心排序减少交叉 → 坐标归一化。
-  纯数据输出，可在无 MC 的 JUnit 中断言（C8）。
+- **布局**：默认分层（列 = 工艺深度，DFS 回边画弧线，列内重心排序），结果页可切换弹性（力导向）布局；
+  当前布局与绘制同在 `mc/ui/graph/SolveGraphView`，尚未拆入 `core/layout/`（C8 未落地）。
 - **标注**：节点显示物品名 + 净流量/速率（`%.3f`）；启动库存节点追加「投料 x」。
 
 ### JCEF 备选（暂缓）：恢复触发条件与步骤
@@ -162,8 +159,8 @@ Screen.mouse*/key* / charTyped → InputForwarder（坐标×guiScale 换算）
   预置 / 在线回退。下载与解压无哈希校验，自管时须自行校验 SHA-256。
 - **进程模型**：browser 进程即 MC 进程；renderer/gpu 崩溃经 `onBrowserClosed` 回调 →
   自动切降级屏并提示，MC 不崩。
-- **资源加载**：注册自定义 scheme `rb://`，`rb://app/index.html` 直接读 jar 内
-  `resources/web/`（零解压、零临时文件、模组升级自动生效）。
+- **资源加载**（暂缓方案，当前未实现；jar 内没有 `resources/web/` 资产）：若将来恢复，
+  注册自定义 scheme `rb://`，`rb://app/index.html` 直接读 jar 内模板文件。
 - **线程**：所有 JS 桥回调 `post` 回 MC 主线程再触碰 MC 数据（CefMessageRouter 回调线程 ≠ MC 线程）。
 
 #### 接口草案（冻结）
@@ -233,9 +230,9 @@ SCC 分解 → 每 SCC **最小反馈顶点集**（|SCC|≤12 精确枚举，按
 | `solver.py`（主 LP + 编排） | `solve/Balancer` + `solve/CommonsMath3LpSolver` | `scipy.linprog(method="highs")` → commons-math3 `SimplexSolver`（见 3.3） |
 | `bootstrap.py` | `bootstrap/PerfectCycleBootstrapper` | 组合枚举 `itertools.combinations` → Java 组合迭代器；行为逐分支对齐 |
 | `io.py`（场景 JSON） | `io/ScenarioJson` | **schema 完全同构**（`recipes/sourceList/productList/time/equType` + `options`），键名一字不改 → 与 Python 互导 |
-| （新增）场景仓库 | `io/ScenarioStore` | 纯 Java、目录注入（MC 侧 `config/recipebalancer/scenarios`）；文件名白名单防目录穿越；可脱离游戏单测 |
-| `report.py` | `report/TextReporter` | 文本报告移植（主界面与导出复用） |
-| `visualize.py`（pyvis） | **不移植图形库** → `core/layout/LayeredLayout` + `mc/ui/graph/GraphView` | 配色语义对齐；HTML 导出单独走模板（C5） |
+| （新增）场景仓库 | `io/ScenarioStore` | 纯 Java、目录注入（MC 侧 `<游戏目录>/RecipeBalancer`）；文件名白名单防目录穿越；可脱离游戏单测 |
+| `report.py` | `report/TextReporter` | 文本报告移植（主界面与结果页复用） |
+| `visualize.py`（pyvis） | **不移植图形库** → `mc/ui/graph/SolveGraphView` | 配色语义对齐；分层/弹性布局与绘制均在 MC 层；当前不提供 HTML 导出 |
 | `gui.py`（tkinter） | **不移植** → `mc/screen/BalancerScreen` + `AmountScreen` + `TimeScreen` | 改为 AE 样板编码终端式交互；输入单位归一化到 tick，写入 schema 时换算为秒 |
 
 ### 3.3 LP 后端：commons-math3（备选 ojAlgo）
@@ -469,12 +466,16 @@ public final class ItemKeyMapper {
 }
 ```
 
-### 4.4 渲染层（mc/ui/ + core/layout/，M5）
+### 4.4 渲染层（mc/ui/graph/，M5）
+
+> 以下为最初设计草案，**未按此拆分**：实际实现集中在
+> `mc/ui/graph/SolveGraphView`（图模型、分层/弹性布局、裁切与绘制都在其中），
+> `core/layout/` 与 `GraphLayout`/`LayoutEngine` 均不存在。
 
 ```java
 package com.jessetech.recipebalancer.core.layout;
 
-/** 纯数据布局输出：节点矩形 + 边折线 + 标签；零 MC 依赖（契约 C8）。 */
+/** 纯数据布局输出：节点矩形 + 边折线 + 标签；零 MC 依赖（契约 C8，未落地）。 */
 public record GraphLayout(List<Node> nodes, List<Edge> edges) {
     public record Node(String itemKey, double x, double y, double w, double h,
                        NodeKind kind, String label) {}
@@ -491,7 +492,7 @@ public interface LayoutEngine {
 ```java
 package com.jessetech.recipebalancer.mc.ui.graph;
 
-/** GuiGraphics 绘制：pose 平移/缩放 + scissor 裁剪；不含任何计算（契约 C6）。 */
+/** GuiGraphics 绘制：pose 平移/缩放 + scissor 裁剪。 */
 final class GraphView {
     void render(GuiGraphics g, GraphLayout layout, int x, int y, int w, int h);
 }
@@ -544,7 +545,7 @@ CEF 恢复时改由 JS 上报（见 §六，暂缓）。
 |---|---|---|---|
 | `solve` | 场景 JSON | SolveResult JSON | 求解丢工作线程（core 纯 Java 线程安全），完成后响应；表单防抖 600ms 由 JS 控制（同 tkinter 版） |
 | `itemIcon` | `{key, size}` | `{dataUri}` | 图标 LRU 缓存；M3 后期可优化为 atlas |
-| `listScenarios` / `loadScenario` / `saveScenario` / `deleteScenario` | `{name?}` / 场景 JSON | 列表 / 场景 JSON | `config/recipebalancer/scenarios/*.json` |
+| `listScenarios` / `loadScenario` / `saveScenario` / `deleteScenario` | `{name?}` / 场景 JSON | 列表 / 场景 JSON | `<游戏目录>/RecipeBalancer/*.json` |
 | `pickItem` | `{target}` | 推送 `itemPicked` | 唤起 `InventoryPickerScreen`（背包点选） |
 | `getEnv` | — | `{jei: bool, cef: bool, gameDir, …}` | 前端据此隐藏不可用通道 |
 
@@ -633,14 +634,16 @@ RecipeBalancer/
 │   ├── GOALS.md / ARCHITECTURE.md / PROGRESS.md
 ├── tools/
 │   ├── gen_test_fixtures.py                               # 从上游 conftest 导出 9 个场景 JSON
+├── libs/jei-api/                                           # JEI API 编译基线 jar
 ├── src/main/java/com/jessetech/recipebalancer/
 │   ├── RecipeBalancerMod.java
-│   ├── core/          # ★ C1：零 MC 依赖（model/matrix/detect/solve/bootstrap/time/io/report/layout）
-│   ├── mc/            # keybind / screen（编码终端/用量/耗时/目标/配方集/求解）/ itemmap / jei
-│   └── cef/           # ⏸ 备选（host / render / input / scheme / bridge）
+│   ├── core/          # ★ C1：零 MC 依赖（model/matrix/detect/solve/bootstrap/time/io/report）
+│   ├── mc/            # keybind / screen（编码终端/用量/耗时/目标/配方集/求解）/ itemmap / jei / config / ui
+│   └── cef/           # 仅设计草案，未实现（⏸ 备选·暂缓）
+├── src/jeiNew/java/    # JEI 19.39+ 新 API 适配源码集
 ├── src/main/resources/
-│   ├── assets/recipebalancer/lang/   # 键位名（en_us / zh_cn）
-│   └── web/            # 仅 HTML 导出模板（自包含 vis-network）
+│   ├── assets/recipebalancer/lang/   # 界面文本（en_us / zh_cn）
+│   └── icon.png
 ├── src/test/java/      # JUnit 5：金标准 / 不变量 / 单元
 ├── src/test/resources/ # scenarios/*.json（输入）+ golden/*.json（Python 快照）
 └── src/main/templates/META-INF/neoforge.mods.toml
