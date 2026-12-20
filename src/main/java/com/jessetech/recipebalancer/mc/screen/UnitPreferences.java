@@ -1,13 +1,14 @@
 package com.jessetech.recipebalancer.mc.screen;
 
+import com.jessetech.recipebalancer.RecipeBalancerMod;
+import com.jessetech.recipebalancer.core.io.AtomicFiles;
+import com.jessetech.recipebalancer.core.io.PropertiesFile;
 import com.jessetech.recipebalancer.core.time.RateUnit;
 import com.jessetech.recipebalancer.core.time.TimeUnit;
 import net.minecraftforge.fml.loading.FMLPaths;
 
 import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.file.Files;
+import java.io.StringWriter;
 import java.nio.file.Path;
 import java.util.Properties;
 
@@ -52,36 +53,38 @@ final class UnitPreferences {
     }
 
     private static void load() {
-        if (!Files.isRegularFile(PATH)) {
+        PropertiesFile.Result result = PropertiesFile.load(PATH);
+        if (result.error() != null) {
+            PROPERTIES.clear();
+            RecipeBalancerMod.LOGGER.warn("[RecipeBalancer] 单位偏好文件损坏，已回退默认值: {}",
+                    PATH, result.error());
             return;
         }
-        try (Reader reader = Files.newBufferedReader(PATH)) {
-            PROPERTIES.load(reader);
-            String time = PROPERTIES.getProperty("time_unit");
-            String rate = PROPERTIES.getProperty("rate_unit");
-            if (time != null) {
-                try {
-                    timeUnit = TimeUnit.valueOf(time);
-                } catch (IllegalArgumentException ignored) {
-                }
+        PROPERTIES.clear();
+        PROPERTIES.putAll(result.properties());
+        String time = PROPERTIES.getProperty("time_unit");
+        String rate = PROPERTIES.getProperty("rate_unit");
+        if (time != null) {
+            try {
+                timeUnit = TimeUnit.valueOf(time);
+            } catch (IllegalArgumentException ignored) {
             }
-            if (rate != null) {
-                try {
-                    rateUnit = RateUnit.valueOf(rate);
-                } catch (IllegalArgumentException ignored) {
-                }
+        }
+        if (rate != null) {
+            try {
+                rateUnit = RateUnit.valueOf(rate);
+            } catch (IllegalArgumentException ignored) {
             }
-        } catch (IOException ignored) {
         }
     }
 
     private static void save() {
         try {
-            Files.createDirectories(PATH.getParent());
-            try (Writer writer = Files.newBufferedWriter(PATH)) {
-                PROPERTIES.store(writer, "RecipeBalancer UI unit preferences");
-            }
-        } catch (IOException ignored) {
+            StringWriter buffer = new StringWriter();
+            PROPERTIES.store(buffer, "RecipeBalancer UI unit preferences");
+            AtomicFiles.writeString(PATH, buffer.toString());
+        } catch (IOException | RuntimeException e) {
+            RecipeBalancerMod.LOGGER.warn("[RecipeBalancer] 保存单位偏好失败: {}", PATH, e);
         }
     }
 }
