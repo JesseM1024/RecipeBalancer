@@ -33,4 +33,7 @@ docs/ReleaseNote/
 .codebuddy/
 
 # 临时游戏运行实例（仓库根目录下的 1.20.1 调试实例）
+1_12_2_forge/
+1_16_5_forge/
+1_18_2_forge/
 1_20_1_neo/
