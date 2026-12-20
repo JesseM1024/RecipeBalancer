@@ -165,6 +165,10 @@ public final class Balancer {
         // 就禁止直接买它、改为允许买它的**原料**再重解，逼解把中间产物自己造出来。
         // 注意：这是对 Python 参考实现的有意偏离（那边会为了少开机器而直接买中间产物）。
         Map<String, List<Integer>> producers = producerIndex(recipes, activeRecipes);
+        // 外部输入候选只保留矩阵内物品：原料表里可能残留从未出现在任何配方/目标/库存中的
+        // 物品（先填原料再录配方，或删掉所有用到它的配方）。这类物品在矩阵里没有行，对求解
+        // 零影响；若仍给它建外部输入列，净物流阶段 itemIndex().get(物品) 会返回 null。
+        Set<String> knownItems = matrix.itemIndex().keySet();
         Set<String> banned = new LinkedHashSet<>();
         Set<String> extraAllowed = new LinkedHashSet<>();
         double[] rates = new double[recipes.size()];
@@ -176,6 +180,7 @@ public final class Balancer {
             Set<String> candidates = new LinkedHashSet<>(allowedExternal);
             candidates.addAll(extraAllowed);
             candidates.removeAll(banned);
+            candidates.retainAll(knownItems);
             externalItems = new ArrayList<>(new TreeSet<>(candidates));
             int variableCount = activeRecipes.size() + externalItems.size();
 
