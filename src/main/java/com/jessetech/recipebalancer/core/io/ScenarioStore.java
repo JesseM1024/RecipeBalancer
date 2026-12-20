@@ -4,9 +4,10 @@ import com.jessetech.recipebalancer.core.model.Scenario;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -65,12 +66,38 @@ public final class ScenarioStore {
     public Path save(String rawName, Scenario scenario) {
         Path path = pathFor(rawName);
         try {
-            Files.createDirectories(directory);
-            Files.writeString(path, ScenarioJson.dump(scenario), StandardCharsets.UTF_8);
+            AtomicFiles.writeString(path, ScenarioJson.dump(scenario));
         } catch (IOException e) {
             throw new UncheckedIOException("保存场景失败", e);
         }
         return path;
+    }
+
+    /**
+     * 把已有文件改名备份为 {@code <名称>.corrupt-<时间戳>.json.bak}（后缀不是 .json，
+     * 避免被 {@link #names()} 当成普通工作区列出）。文件不存在时返回 {@code null}。
+     */
+    public Path quarantine(String rawName) {
+        Path source = pathFor(rawName);
+        if (!Files.isRegularFile(source)) {
+            return null;
+        }
+        String fileName = source.getFileName().toString();
+        String stem = fileName.substring(0, fileName.length() - ".json".length());
+        String stamp = LocalDateTime.now().format(
+                DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+        Path backup = directory.resolve(stem + ".corrupt-" + stamp + ".json.bak");
+        int suffix = 1;
+        while (Files.exists(backup)) {
+            backup = directory.resolve(stem + ".corrupt-" + stamp + "-" + suffix + ".json.bak");
+            suffix++;
+        }
+        try {
+            Files.move(source, backup);
+        } catch (IOException e) {
+            throw new UncheckedIOException("备份损坏文件失败", e);
+        }
+        return backup;
     }
 
     public Scenario load(String rawName) {
