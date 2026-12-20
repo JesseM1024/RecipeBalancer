@@ -12,6 +12,7 @@ import com.jessetech.recipebalancer.core.model.SolveOptions;
 import com.jessetech.recipebalancer.core.model.SolveResult;
 import com.jessetech.recipebalancer.core.solve.Balancer;
 import com.jessetech.recipebalancer.core.solve.CommonsMath3LpSolver;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -22,6 +23,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -115,6 +117,28 @@ class InvariantsTest {
         for (String item : result.externalInputs().keySet()) {
             assertTrue(allowed.contains(item), name + " 非白名单外部输入: " + item);
         }
+    }
+
+    /** 回归 M-C1：原料表里残留与配方/目标/库存无关的物品时不应崩溃，且结果不变。 */
+    @Test
+    void unrelatedRawMaterialDoesNotBreakSolve() {
+        Scenario base = TestSupport.scenario("simple");
+        SolveOptions defaults = base.options();
+        Set<String> raw = new LinkedHashSet<>(defaults.rawMaterials());
+        raw.add("与配方无关的物品");
+        SolveOptions polluted = new SolveOptions(raw, defaults.initialInventory(),
+                defaults.disabledRecipes(), defaults.allowedExternalCycInputs(),
+                defaults.objective(), defaults.autoDetectRaw(), defaults.autoDetectSeed(),
+                defaults.autoBootstrap());
+
+        SolveResult expected = Balancer.solve(base);
+        SolveResult actual = Balancer.solve(new Scenario(base.recipes(), base.targetProducts(), polluted));
+
+        assertTrue(actual.success(), actual.message());
+        assertEquals(expected.recipeRates(), actual.recipeRates());
+        assertEquals(expected.netFlow(), actual.netFlow());
+        assertEquals(expected.externalInputs(), actual.externalInputs());
+        assertFalse(actual.externalInputs().containsKey("与配方无关的物品"));
     }
 
     /** P0-A 现状文档化：库存是催化剂式语义，对求解结果零影响（修复须单独立项）。 */
