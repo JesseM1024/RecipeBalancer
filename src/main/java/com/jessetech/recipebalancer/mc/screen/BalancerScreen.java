@@ -42,6 +42,7 @@ import net.minecraft.util.text.ITextComponent;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -96,6 +97,9 @@ public final class BalancerScreen extends RbContainerScreen implements JeiPanelS
 
     private static final ScenarioStore STORE = WorkspaceSession.store();
 
+    /** 自动保存读取失败时的提示，以及备份失败后暂停写入自动保存的开关。 */
+    private String autosaveWarning = "";
+    private boolean autosaveWritable = true;
     private final ScenarioDraft draft = loadAutosave();
     private final RecipePattern pattern = new RecipePattern();
     private int editingIndex = -1;
@@ -167,7 +171,9 @@ public final class BalancerScreen extends RbContainerScreen implements JeiPanelS
         BalancerScreen screen = new BalancerScreen();
         if (built != null) {
             screen.pattern.copyFrom(built);
-            screen.status = Lang.t("已从 JEI 导入编码；请检查设备/产物后点「写入」");
+            if (screen.autosaveWarning.isEmpty()) {
+                screen.status = Lang.t("已从 JEI 导入编码；请检查设备/产物后点「写入」");
+            }
         }
         return screen;
     }
@@ -175,6 +181,9 @@ public final class BalancerScreen extends RbContainerScreen implements JeiPanelS
     public BalancerScreen() {
         // 容器界面需要一个（零槽位的）空容器与玩家背包；背包只用于基类构造，不参与任何交互
         super(new ClientEditorContainer(Minecraft.getInstance().player.inventory));
+        if (!autosaveWarning.isEmpty()) {
+            status = autosaveWarning;
+        }
     }
 
     @Override
@@ -413,25 +422,50 @@ public final class BalancerScreen extends RbContainerScreen implements JeiPanelS
         }
     }
 
-    private static ScenarioDraft loadAutosave() {
+    private ScenarioDraft loadAutosave() {
+        if (!STORE.exists("autosave")) {
+            return ScenarioDraft.blank();
+        }
         try {
             return ScenarioDraft.from(ScenarioKeyNormalizer.normalize(
                     STORE.loadDraft("autosave")));
         } catch (RuntimeException e) {
+            RecipeBalancerMod.LOGGER.warn("[RecipeBalancer] 自动保存读取失败，已备份原始文件", e);
+            try {
+                Path backup = STORE.quarantine("autosave");
+                autosaveWarning = backup == null
+                        ? Lang.t("自动保存读取失败，已从空白开始")
+                        : Lang.t("自动保存读取失败，已备份为 %s，当前从空白开始",
+                                backup.getFileName());
+            } catch (RuntimeException quarantineFailure) {
+                autosaveWritable = false;
+                RecipeBalancerMod.LOGGER.error(
+                        "[RecipeBalancer] 备份损坏的自动保存失败，已暂停自动保存写入",
+                        quarantineFailure);
+                autosaveWarning = Lang.t("自动保存读取失败且无法备份，已暂停自动保存");
+            }
             return ScenarioDraft.blank();
+        }
+    }
+
+    private boolean saveAutosave(Scenario scenario) {
+        if (!autosaveWritable) {
+            status = Lang.t("自动保存读取失败且无法备份，已暂停自动保存");
+            return false;
+        }
+        try {
+            STORE.save("autosave", scenario);
+            return true;
+        } catch (RuntimeException e) {
+            status = Lang.t("自动保存失败: %s", e.getMessage());
+            return false;
         }
     }
 
     private boolean persistDraft() {
         // 配方增删后同步刷新配方库视图（筛选条件不变）
         refreshLibraryView();
-        try {
-            STORE.save("autosave", ScenarioKeyNormalizer.normalize(draft.toScenario()));
-            return true;
-        } catch (RuntimeException e) {
-            status = Lang.t("自动保存失败: %s", e.getMessage());
-            return false;
-        }
+        return saveAutosave(ScenarioKeyNormalizer.normalize(draft.toScenario()));
     }
 
     /** Scenario 的目标是每秒；流程图 tooltip 使用每 tick。 */
@@ -1601,7 +1635,7 @@ public final class BalancerScreen extends RbContainerScreen implements JeiPanelS
             // 目标与配方可能来自不同语言的 JEI 页面；求解前统一非物品身份。
             Scenario scenario = ScenarioKeyNormalizer.normalize(draft.toScenario());
             SolveResult result = Balancer.solve(scenario);
-            STORE.save("autosave", scenario);
+            saveAutosave(scenario);
             // 报告里把 stack|base64 替换成“物品名 [效果/时长]”，不改变磁盘数据
             String report = Lang.report(ItemKeyMapper.prettyText(
                     TextReporter.formatPerTick(result, scenario.recipes())));

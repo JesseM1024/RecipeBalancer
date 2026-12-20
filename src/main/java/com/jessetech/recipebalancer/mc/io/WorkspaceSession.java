@@ -1,9 +1,9 @@
 package com.jessetech.recipebalancer.mc.io;
 
-import com.jessetech.recipebalancer.core.util.J8;
-
 import com.jessetech.recipebalancer.RecipeBalancerMod;
+import com.jessetech.recipebalancer.core.io.AtomicFiles;
 import com.jessetech.recipebalancer.core.io.ScenarioStore;
+import com.jessetech.recipebalancer.core.util.J8;
 import net.minecraftforge.fml.loading.FMLPaths;
 
 import java.io.IOException;
@@ -71,9 +71,7 @@ public final class WorkspaceSession {
 
     public static synchronized void saveName(String name) {
         try {
-            Files.createDirectories(DIRECTORY);
-            Files.write(DIRECTORY.resolve(NAME_FILE),
-                    nameOf(name).getBytes(StandardCharsets.UTF_8));
+            AtomicFiles.writeString(DIRECTORY.resolve(NAME_FILE), nameOf(name));
         } catch (IOException | RuntimeException e) {
             RecipeBalancerMod.LOGGER.warn("[RecipeBalancer] 记录当前工作区名失败", e);
         }
@@ -98,11 +96,11 @@ public final class WorkspaceSession {
                 if (Files.exists(target)) {
                     continue;
                 }
-                Files.copy(source, target);
+                AtomicFiles.copy(source, target);
                 copied++;
             }
             // 标记已迁移：之后在新目录里删掉的工作区不会被再次复制回来
-            Files.write(marker, new byte[0]);
+            AtomicFiles.writeString(marker, "");
             if (copied > 0) {
                 RecipeBalancerMod.LOGGER.info("[RecipeBalancer] 已迁移 {} 个工作区到 {}",
                         copied, DIRECTORY);

@@ -1,8 +1,9 @@
 package com.jessetech.recipebalancer.mc.itemmap;
 
-import com.jessetech.recipebalancer.core.util.J8;
-
+import com.jessetech.recipebalancer.RecipeBalancerMod;
+import com.jessetech.recipebalancer.core.io.ScenarioStore;
 import com.jessetech.recipebalancer.core.model.Recipe;
+import com.jessetech.recipebalancer.core.util.J8;
 import com.jessetech.recipebalancer.mc.io.WorkspaceSession;
 
 import java.util.HashMap;
@@ -61,9 +62,14 @@ public final class ProductIndex {
     }
 
     private static ProductIndex load() {
+        ScenarioStore store = WorkspaceSession.store();
+        if (!store.exists("autosave")) {
+            return new ProductIndex(J8.list());
+        }
         try {
-            return new ProductIndex(WorkspaceSession.store().loadDraft("autosave").recipes());
+            return new ProductIndex(store.loadDraft("autosave").recipes());
         } catch (RuntimeException e) {
+            RecipeBalancerMod.LOGGER.warn("[RecipeBalancer] 读取自动保存产物索引失败", e);
             return new ProductIndex(J8.list());
         }
     }

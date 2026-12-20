@@ -1,11 +1,12 @@
 package com.jessetech.recipebalancer.mc.screen;
 
+import com.jessetech.recipebalancer.RecipeBalancerMod;
+import com.jessetech.recipebalancer.core.io.AtomicFiles;
+import com.jessetech.recipebalancer.core.io.PropertiesFile;
 import net.minecraftforge.fml.loading.FMLPaths;
 
 import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.file.Files;
+import java.io.StringWriter;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Properties;
@@ -52,27 +53,29 @@ final class FactorPreferences {
             PROPERTIES.setProperty("factor_" + (i + 1), VALUES[i]);
         }
         try {
-            Files.createDirectories(PATH.getParent());
-            try (Writer writer = Files.newBufferedWriter(PATH)) {
-                PROPERTIES.store(writer, "RecipeBalancer quick factors (shared by all worlds)");
-            }
-        } catch (IOException ignored) {
+            StringWriter buffer = new StringWriter();
+            PROPERTIES.store(buffer, "RecipeBalancer quick factors (shared by all worlds)");
+            AtomicFiles.writeString(PATH, buffer.toString());
+        } catch (IOException | RuntimeException e) {
+            RecipeBalancerMod.LOGGER.warn("[RecipeBalancer] 保存快捷系数偏好失败: {}", PATH, e);
         }
     }
 
     private static void load() {
-        if (!Files.isRegularFile(PATH)) {
+        PropertiesFile.Result result = PropertiesFile.load(PATH);
+        if (result.error() != null) {
+            PROPERTIES.clear();
+            RecipeBalancerMod.LOGGER.warn("[RecipeBalancer] 快捷系数偏好文件损坏，已回退默认值: {}",
+                    PATH, result.error());
             return;
         }
-        try (Reader reader = Files.newBufferedReader(PATH)) {
-            PROPERTIES.load(reader);
-            for (int i = 0; i < COUNT; i++) {
-                String value = PROPERTIES.getProperty("factor_" + (i + 1));
-                if (value != null && !value.trim().isEmpty()) {
-                    VALUES[i] = value.trim();
-                }
+        PROPERTIES.clear();
+        PROPERTIES.putAll(result.properties());
+        for (int i = 0; i < COUNT; i++) {
+            String value = PROPERTIES.getProperty("factor_" + (i + 1));
+            if (value != null && !value.trim().isEmpty()) {
+                VALUES[i] = value.trim();
             }
-        } catch (IOException ignored) {
         }
     }
 }
