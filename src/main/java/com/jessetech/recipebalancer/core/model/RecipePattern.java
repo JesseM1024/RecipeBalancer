@@ -4,7 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 编码终端的当前配方草稿：最多 256 种原料 + 16 种产物 + 设备 + 耗时。
+ * 编码终端的当前配方草稿：最多 256 种原料 + 128 种产物 + 设备 + 耗时。
  *
  * <p>耗时在 UI 内部一律用 tick 保存；{@link #toRecipe()} 写入 core 模型时除以 20
  * 转成秒，保证场景 JSON 与 Python 的 schema 仍然同构。
@@ -15,7 +15,7 @@ import java.util.Map;
 public final class RecipePattern {
 
     public static final int MAX_INPUTS = 256;
-    public static final int MAX_OUTPUTS = 16;
+    public static final int MAX_OUTPUTS = 128;
 
     private final String[] inputKeys = new String[MAX_INPUTS];
     private final double[] inputAmounts = new double[MAX_INPUTS];

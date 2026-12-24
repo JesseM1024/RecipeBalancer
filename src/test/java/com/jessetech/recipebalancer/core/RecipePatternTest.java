@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** 编码终端草稿：tick/秒换算、格子合并、9 格上限。 */
+/** 编码终端草稿：tick/秒换算、格子合并、256 原料 / 128 产物上限。 */
 class RecipePatternTest {
 
     @Test
@@ -52,9 +52,9 @@ class RecipePatternTest {
     }
 
     @Test
-    void outputOverSixteenMarksTruncated() {
+    void outputOver128MarksTruncated() {
         Map<String, Double> products = new LinkedHashMap<>();
-        for (int i = 0; i < 17; i++) {
+        for (int i = 0; i < 129; i++) {
             products.put("item" + i, 1.0);
         }
         RecipePattern pattern = new RecipePattern();
