@@ -1698,7 +1698,7 @@ public final class BalancerScreen extends RbContainerScreen {
         carriedKey = "";
         encodingScrollRow = 0;
         status = pattern.truncated()
-                ? Lang.t("R%s 已载入；超过 256/16 的部分未显示", index)
+                ? Lang.t("R%s 已载入；超过 256/128 的部分未显示", index)
                 : Lang.t("R%s 已载入编码区", index);
     }
 
@@ -1713,7 +1713,7 @@ public final class BalancerScreen extends RbContainerScreen {
             }
             persistDraft();
             status = (showStatus ? Lang.t("已写入 R%s", editingIndex) : Lang.t("已保存编码"))
-                    + (pattern.truncated() ? Lang.t("（超过 9 格的部分未写入）") : "");
+                    + (pattern.truncated() ? Lang.t("（超过 256/128 的部分未写入）") : "");
             return true;
         } catch (RuntimeException e) {
             if (showStatus) {
