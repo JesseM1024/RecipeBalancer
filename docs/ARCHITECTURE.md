@@ -45,7 +45,7 @@
 │   solve/    LpSolver(接口) → CommonsMath3LpSolver；Balancer(编排)       │
 │   bootstrap/PerfectCycleBootstrapper（最小反馈顶点集→启动投料）        │
 │   time/     TimeExpression / TimeUnit / RateUnit（表达式、耗时单位、速率单位）│
-│   model/    RecipePattern（编码草稿：256 原料/16 产物 + 设备 + tick）   │
+│   model/    RecipePattern（编码草稿：256 原料/128 产物 + 设备 + tick）  │
 │   io/       ScenarioJson / ScenarioStore / AtomicFiles / PropertiesFile │
 │   report/   TextReporter（文本报告，二级结果页复用）                   │
 ├────────────────────────────────────────────────────────────────────────┤
@@ -377,11 +377,11 @@ public final class ScenarioDraft {
     public Scenario toScenario();
 }
 
-/** 编码终端草稿：最多 256 原料 + 16 产物 + 设备 + tick 耗时（稀疏数组，空格保留位置）。
+/** 编码终端草稿：最多 256 原料 + 128 产物 + 设备 + tick 耗时（稀疏数组，空格保留位置）。
  *  toRecipe() 在写入 core 时 tick/20 转秒，保证场景 JSON 与 Python 仍同构。 */
 public final class RecipePattern {
     public static final int MAX_INPUTS = 256;
-    public static final int MAX_OUTPUTS = 16;
+    public static final int MAX_OUTPUTS = 128;
     public void load(Recipe recipe);
     public void putInput(int index, String key, double amount);
     public void putOutput(int index, String key, double amount);
