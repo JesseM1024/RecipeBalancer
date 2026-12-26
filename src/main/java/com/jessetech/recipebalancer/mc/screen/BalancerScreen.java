@@ -1305,8 +1305,30 @@ public final class BalancerScreen extends RbContainerScreen implements JeiPanelS
     // 交互
     // ------------------------------------------------------------------
 
+    /** 鼠标是否落在本界面的某个文本输入框上。 */
+    private boolean isTextFieldAt(int mouseX, int mouseY) {
+        return (nameBox != null && inside(mouseX, mouseY,
+                nameBox.x, nameBox.y, nameBox.width, nameBox.height))
+                || (libraryFilterBox != null && inside(mouseX, mouseY,
+                libraryFilterBox.x, libraryFilterBox.y,
+                libraryFilterBox.width, libraryFilterBox.height));
+    }
+
+    private void clearTextFieldFocus() {
+        if (nameBox != null) {
+            nameBox.setFocused(false);
+        }
+        if (libraryFilterBox != null) {
+            libraryFilterBox.setFocused(false);
+        }
+    }
+
     @Override
     protected boolean onMouseClicked(int mouseX, int mouseY, int button) {
+        // 点击非文本框区域时让输入框失焦，避免之后按 E 等按键仍被输入框拦下
+        if (!isTextFieldAt(mouseX, mouseY)) {
+            clearTextFieldFocus();
+        }
         int multi = multiButtonAt(mouseX, mouseY);
         if (multi >= 0 && button == 0) {
             if (multi < 6) {
@@ -1762,7 +1784,9 @@ public final class BalancerScreen extends RbContainerScreen implements JeiPanelS
         }
         // 容器基类把「背包键」实现成 player.closeContainer()（给玩家背包菜单发关闭包）。
         // 本界面没有服务端菜单，这条路径只会产生无意义的网络包，直接吞掉（原 GuiScreen 行为也是无动作）。
-        if (minecraft != null && lastKeyCode == minecraft.gameSettings.keyBindInventory.getKeyCode()) {
+        // 输入框聚焦时不吞，让 base.keyTyped 把字符交给输入框（否则无法输入 e）。
+        if (focusedField() == null && minecraft != null
+                && lastKeyCode == minecraft.gameSettings.keyBindInventory.getKeyCode()) {
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
