@@ -1279,8 +1279,18 @@ public final class BalancerScreen extends RbContainerScreen implements JeiPanelS
     // 交互
     // ------------------------------------------------------------------
 
+    /** 鼠标是否落在本界面的某个文本输入框上。 */
+    private boolean isTextFieldAt(double mouseX, double mouseY) {
+        return (nameBox != null && nameBox.isMouseOver(mouseX, mouseY))
+                || (libraryFilterBox != null && libraryFilterBox.isMouseOver(mouseX, mouseY));
+    }
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        // 点击非文本框区域时让输入框失焦，避免之后按 E 等按键仍被输入框拦下
+        if (!isTextFieldAt(mouseX, mouseY)) {
+            setFocused(null);
+        }
         int multi = multiButtonAt(mouseX, mouseY);
         if (multi >= 0 && button == 0) {
             if (multi < 6) {
