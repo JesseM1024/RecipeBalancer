@@ -1366,8 +1366,18 @@ public final class BalancerScreen extends RbContainerScreen {
     // 交互
     // ------------------------------------------------------------------
 
+    /** 鼠标是否落在本界面的某个文本输入框上。 */
+    private boolean isTextFieldAt(double mouseX, double mouseY) {
+        return (nameBox != null && nameBox.isMouseOver(mouseX, mouseY))
+                || (libraryFilterBox != null && libraryFilterBox.isMouseOver(mouseX, mouseY));
+    }
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        // 点击非文本框区域时让输入框失焦，避免之后按 E 等按键仍被输入框拦下
+        if (!isTextFieldAt(mouseX, mouseY)) {
+            setFocused(null);
+        }
         int multi = multiButtonAt(mouseX, mouseY);
         if (multi >= 0 && button == 0) {
             if (multi < 6) {
@@ -1872,11 +1882,9 @@ public final class BalancerScreen extends RbContainerScreen {
             onClose();
             return true;
         }
-        // 容器基类把「背包键」实现成 onClose()（原版会进而 player.closeContainer()）。
-        // 本界面没有服务端菜单，这条路径只会产生无意义的网络包，直接吞掉
-        // （原来是普通 Screen，背包键本来就没有动作）。输入框聚焦时不吞，正常输入字符。
-        if (!(getFocused() instanceof net.minecraft.client.gui.components.EditBox)
-                && minecraft != null && minecraft.options.keyInventory.matches(keyCode, scanCode)) {
+        // 容器基类把「背包键」实现成 onClose()（原版会进而 player.closeContainer()），
+        // 无论输入框是否聚焦都要吞掉：聚焦时字符会经 charTyped 正常输入，否则按 E 会直接关界面。
+        if (minecraft != null && minecraft.options.keyInventory.matches(keyCode, scanCode)) {
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
