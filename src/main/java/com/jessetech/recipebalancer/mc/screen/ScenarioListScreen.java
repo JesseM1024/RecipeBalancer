@@ -123,7 +123,7 @@ public final class ScenarioListScreen extends RbScreen implements JeiPanelScreen
     }
 
     private Component deleteLabel() {
-        return Lang.c(pendingDeleteName.isEmpty() ? "删除" : "确认删除");
+        return Lang.c(pendingDeleteName.isEmpty() ? "删除" : "确认?");
     }
 
     private void disarmDelete() {
