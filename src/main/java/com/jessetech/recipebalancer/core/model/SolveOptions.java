@@ -46,14 +46,14 @@ public final class SolveOptions {
         this.autoBootstrap = autoBootstrap;
     }
 
-    /** 与 Python 默认参数一致：不声明原料/库存/禁用，machine 目标，三个自动开关默认开。 */
+    /** 与 Python 默认参数一致：不声明原料/库存/禁用，machine 目标；三个自动开关默认开。 */
     public static SolveOptions defaults() {
         return new SolveOptions(
                 Collections.<String>emptySet(),
                 Collections.<String, Double>emptyMap(),
                 Collections.<Integer>emptySet(),
                 Collections.<String>emptySet(),
-                Objective.MACHINE, true, true, false);
+                Objective.MACHINE, true, true, true);
     }
 
     public Set<String> rawMaterials() {
