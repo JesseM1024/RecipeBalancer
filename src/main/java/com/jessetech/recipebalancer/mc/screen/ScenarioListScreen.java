@@ -16,6 +16,7 @@ import com.jessetech.recipebalancer.mc.ui.RbTextField;
 import com.jessetech.recipebalancer.mc.ui.Button;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.util.text.ITextComponent;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,8 +41,11 @@ public final class ScenarioListScreen extends RbScreen implements JeiPanelScreen
     private int selected = -1;
     private double scroll;
     private String status = "";
+    /** 已按下第一次「删除」等待确认的配方集名；切换选中/重载后清空。 */
+    private String pendingDeleteName = "";
     private RbTextField nameBox;
     private RbTextField filterBox;
+    private Button deleteButton;
 
     private int panelX = 20;
     private int panelY = 10;
@@ -85,7 +89,7 @@ public final class ScenarioListScreen extends RbScreen implements JeiPanelScreen
 
         addButton(Buttons.builder(Lang.c("存储为"), b -> saveCurrent())
                 .bounds(panelX + 164, panelY + PANEL_H - 53, 44, 20).build());
-        addButton(Buttons.builder(Lang.c("删除"), b -> deleteSelected())
+        deleteButton = addButton(Buttons.builder(deleteLabel(), b -> deleteSelected())
                 .bounds(panelX + 212, panelY + PANEL_H - 53, 44, 20).build());
         addButton(Buttons.builder(Lang.c("返回"), b -> minecraft.displayGuiScreen(parent))
                 .bounds(panelX + 8, panelY + PANEL_H - 27, 80, 20).build());
@@ -111,12 +115,24 @@ public final class ScenarioListScreen extends RbScreen implements JeiPanelScreen
         names = filtered;
         selected = -1;
         scroll = 0;
+        disarmDelete();
     }
 
     /** 磁盘变动后重新读取并保持当前筛选。 */
     private void reloadNames() {
         allNames = new ArrayList<>(store.names());
         applyFilter();
+    }
+
+    private ITextComponent deleteLabel() {
+        return Lang.c(pendingDeleteName.isEmpty() ? "删除" : "确认删除");
+    }
+
+    private void disarmDelete() {
+        pendingDeleteName = "";
+        if (deleteButton != null) {
+            deleteButton.setMessage(deleteLabel());
+        }
     }
 
     private void saveCurrent() {
@@ -135,15 +151,30 @@ public final class ScenarioListScreen extends RbScreen implements JeiPanelScreen
 
     private void deleteSelected() {
         if (selected < 0 || selected >= names.size()) {
+            disarmDelete();
             status = Lang.t("先选中一个配方集");
             return;
         }
         String name = names.get(selected);
+        // 两次点击确认：第一次只上膛，第二次删同一个选中项才真正删除
+        if (!name.equals(pendingDeleteName)) {
+            pendingDeleteName = name;
+            if (deleteButton != null) {
+                deleteButton.setMessage(deleteLabel());
+            }
+            status = Lang.t("再次点击「删除」确认删除: %s", name);
+            return;
+        }
         try {
             store.delete(name);
-            reloadNames();
+            pendingDeleteName = "";
+            applyFilter();
+            if (deleteButton != null) {
+                deleteButton.setMessage(deleteLabel());
+            }
             status = Lang.t("已删除: %s", name);
         } catch (RuntimeException e) {
+            disarmDelete();
             status = Lang.t("删除失败: %s", e.getMessage());
         }
     }
@@ -252,6 +283,9 @@ public final class ScenarioListScreen extends RbScreen implements JeiPanelScreen
                 && mouseY >= listY && mouseY < listY + listH) {
             int index = (int) ((mouseY - listY + scroll) / ROW_H);
             if ((button == 0 || button == 1) && index >= 0 && index < names.size()) {
+                if (index != selected) {
+                    disarmDelete();
+                }
                 selected = index;
                 if (button == 1) {
                     // 右键直接载入；左键只是选中，避免误点把当前草稿顶掉

@@ -85,14 +85,16 @@ class DeficitAndBootstrapTest {
     @Test
     void bootstrapViaSolveFlag() {
         Scenario scenario = TestSupport.scenario("ebf_cycle");
-        SolveResult off = Balancer.solve(scenario);
+        SolveOptions options = scenario.options();
+        assertTrue(options.autoBootstrap(), "循环启动库存检测应默认启用");
+
+        SolveOptions offOptions = new SolveOptions(options.rawMaterials(), options.initialInventory(),
+                options.disabledRecipes(), options.allowedExternalCycInputs(), options.objective(),
+                options.autoDetectRaw(), options.autoDetectSeed(), false);
+        SolveResult off = Balancer.solve(new Scenario(scenario.recipes(), scenario.targetProducts(), offOptions));
         assertEquals(J8.map(), off.bootstrapInventory());
 
-        SolveOptions options = scenario.options();
-        SolveOptions on = new SolveOptions(options.rawMaterials(), options.initialInventory(),
-                options.disabledRecipes(), options.allowedExternalCycInputs(), options.objective(),
-                options.autoDetectRaw(), options.autoDetectSeed(), true);
-        SolveResult result = Balancer.solve(new Scenario(scenario.recipes(), scenario.targetProducts(), on));
+        SolveResult result = Balancer.solve(scenario);
         assertEquals(J8.map("C", 2.0, "MgCl2", 3.0), result.bootstrapInventory());
         assertTrue(!result.bootstrapInventory().containsKey("TiO2"), "外部输入不应出现");
         assertTrue(!result.bootstrapInventory().containsKey("TiCl4"), "过程料不应作为启动项");

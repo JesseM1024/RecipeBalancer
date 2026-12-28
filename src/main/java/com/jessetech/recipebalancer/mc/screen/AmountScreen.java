@@ -129,10 +129,13 @@ public final class AmountScreen extends RbScreen implements JeiPanelScreen {
         addButton(Buttons.builder(Lang.c("确定"), b -> confirm())
                 .bounds(panelX + panelW - 108, panelY + panelH - 26, 100, 20).build());
 
-        if (amountEditable && amountBox != null) {
+        // 空槽位（无物质）先聚焦物质种类；已有物质时直接聚焦数量
+        if (amountEditable && amountBox != null && !itemKey.isEmpty()) {
             setListener(amountBox);
+            amountBox.setFocused(true);
         } else {
             setListener(keyBox);
+            keyBox.setFocused(true);
         }
     }
 

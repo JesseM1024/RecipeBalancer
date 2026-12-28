@@ -227,7 +227,7 @@ public final class ScenarioJson {
 
         boolean autoDetectRaw = readBoolean(options, "auto_detect_raw", true);
         boolean autoDetectSeed = readBoolean(options, "auto_detect_seed", true);
-        boolean autoBootstrap = readBoolean(options, "auto_bootstrap", false);
+        boolean autoBootstrap = readBoolean(options, "auto_bootstrap", true);
 
         return new SolveOptions(rawMaterials, initialInventory, disabled, allowedCyclic,
                 objective, autoDetectRaw, autoDetectSeed, autoBootstrap);

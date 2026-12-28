@@ -23,6 +23,8 @@ public final class GraphLayoutConfig {
     private static final double DIM_OPACITY_DEFAULT = 0.1;
     private static final double ZOOM_MIN_DEFAULT = 0.1;
     private static final double ZOOM_MAX_DEFAULT = 3.0;
+    /** 求解结果展示取整的黏附阈值（与整数距离不超过该值即显示为整数）。 */
+    private static final double VALUE_SNAP_TOLERANCE_DEFAULT = 1.0E-10;
 
     private static double nodeGap = NODE_GAP_DEFAULT;
     private static double edgeLength = EDGE_LENGTH_DEFAULT;
@@ -33,6 +35,7 @@ public final class GraphLayoutConfig {
     private static double dimOpacity = DIM_OPACITY_DEFAULT;
     private static double zoomMin = ZOOM_MIN_DEFAULT;
     private static double zoomMax = ZOOM_MAX_DEFAULT;
+    private static double valueSnapTolerance = VALUE_SNAP_TOLERANCE_DEFAULT;
 
     /** JEI 导入时是否把源配方耗时预填到耗时格（总开关）。 */
     private static boolean prefillRecipeTime = true;
@@ -76,6 +79,10 @@ public final class GraphLayoutConfig {
                     "流程图缩放下限（0.05-1）。\n" + "Minimum zoom of the graph view.");
             zoomMax = getDouble(config, "zoomMax", CATEGORY, ZOOM_MAX_DEFAULT, 0.5, 6.0,
                     "流程图缩放上限（0.5-6）。\n" + "Maximum zoom of the graph view.");
+            valueSnapTolerance = getDouble(config, "valueSnapTolerance", CATEGORY,
+                    VALUE_SNAP_TOLERANCE_DEFAULT, 0.0, 0.49,
+                    "求解结果启用取整时，数值与最近整数的距离不超过该阈值就黏附到整数，用于消除 LP double 运算的浮点误差。\n"
+                            + "Value snapping tolerance for the solve result when rounding is enabled.");
             prefillRecipeTime = getBoolean(config, "prefillRecipeTime", CATEGORY, true,
                     "从 JEI 写样板时，把源配方的耗时预填到耗时格（可随后手动修改）。\n"
                             + "Pre-fill the encoding time slot with the source recipe's duration when importing from JEI.");
@@ -118,6 +125,11 @@ public final class GraphLayoutConfig {
     /** 机器基准耗时开关。 */
     public static boolean prefillMachineBaseTime() {
         return prefillMachineBaseTime;
+    }
+
+    /** 显示取整黏附阈值。 */
+    public static double valueSnapTolerance() {
+        return valueSnapTolerance;
     }
 
     /**
