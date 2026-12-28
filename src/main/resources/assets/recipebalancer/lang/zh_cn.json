@@ -238,10 +238,10 @@
   "recipebalancer.configuration.jei.prefillMachineBaseTime":  "读取机器基础耗时",
   "recipebalancer.configuration.jei.prefillMachineBaseTime.tooltip":  "配方对象上没有耗时字段时（Mekanism / AE2 这类），运行时实例化该类别的机器实体并读它的基础耗时；不维护静态数值表，失败保持 1t。",
   "JEI 未安装，快捷功能不可用":  "JEI 未安装，快捷功能不可用",
-  "取整: 开":  "取整: 开",
-  "取整: 关":  "取整: 关",
+  "误差消除: 开":  "误差消除: 开",
+  "误差消除: 关":  "误差消除: 关",
   "确认删除":  "确认删除",
   "再次点击「删除」确认删除: %s":  "再次点击「删除」确认删除: %s",
-  "recipebalancer.configuration.valueSnapTolerance":  "数值黏附阈值",
-  "recipebalancer.configuration.valueSnapTolerance.tooltip":  "求解结果启用取整时，数值与最近整数的距离不超过该阈值就黏附到整数，用于消除 LP double 运算的浮点误差。"
+  "recipebalancer.configuration.valueSignificantDigits":  "误差消除有效位数",
+  "recipebalancer.configuration.valueSignificantDigits.tooltip":  "求解结果启用「误差消除」时保留的有效数字位数：保留前 N 位，更低位上的 LP double 浮点噪声被舍掉（如 0.1234200000000012 → 0.12342、2.0000000000000004 → 2）。"
 }
