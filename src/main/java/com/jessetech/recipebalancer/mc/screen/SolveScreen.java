@@ -53,18 +53,18 @@ public final class SolveScreen extends RbScreen implements JeiPanelScreen {
     private Button toggleButton;
     private Button namesButton;
     private Button layoutButton;
-    private Button snapButton;
+    private Button cleanupButton;
 
     /** 名称显示口径：false = 显示名（默认，如「煤炭」），true = 注册名（如 minecraft:coal）。 */
     private boolean showRegistryNames;
     /** 显示名口径的报告，切到显示名时惰性生成后缓存。 */
     private String displayReport;
-    /** 启用显示取整时重新生成的注册名报告（文本页）。 */
-    private String snappedRegistryReport;
-    /** 启用显示取整时的显示名报告。 */
-    private String snappedDisplayReport;
-    /** 显示取整按钮状态：把与整数距离不超过阈值的数值黏附到整数。 */
-    private boolean snapEnabled = true;
+    /** 启用误差消除时重新生成的注册名报告（文本页）。 */
+    private String cleanedRegistryReport;
+    /** 启用误差消除时的显示名报告。 */
+    private String cleanedDisplayReport;
+    /** 误差消除按钮状态：按有效数字位数抹掉 LP double 尾部浮点噪声。 */
+    private boolean cleanupEnabled = true;
 
     /** 文本页原始行文本与每行在折行后的起始行号，用于右侧段落跳转。 */
     private final List<String> rawLines = new ArrayList<>();
@@ -151,7 +151,7 @@ public final class SolveScreen extends RbScreen implements JeiPanelScreen {
         graph = success && result != null
                 ? new SolveGraphView(result, recipes, targets, inventoryEnabled) : null;
         if (graph != null) {
-            graph.setSnapTolerance(snapEnabled ? GraphLayoutConfig.valueSnapTolerance() : 0.0);
+            graph.setFloatErrorDigits(cleanupEnabled ? GraphLayoutConfig.valueSignificantDigits() : 0);
         }
 
         addRenderableWidget(Buttons.builder(Lang.c("返回编码"), b -> minecraft.setScreen(parent))
@@ -159,8 +159,8 @@ public final class SolveScreen extends RbScreen implements JeiPanelScreen {
         namesButton = addRenderableWidget(Buttons.builder(namesLabel(), b -> toggleNames())
                 .bounds(panelX + 216, panelY + panelH - 26, 110, 20).build());
         namesButton.visible = !graphMode;
-        snapButton = addRenderableWidget(Buttons.builder(snapLabel(), b -> toggleSnap())
-                .bounds(panelX + 330, panelY + panelH - 26, 96, 20).build());
+        cleanupButton = addRenderableWidget(Buttons.builder(cleanupLabel(), b -> toggleCleanup())
+                .bounds(panelX + 330, panelY + panelH - 26, 110, 20).build());
         if (graph != null) {
             toggleButton = addRenderableWidget(Buttons.builder(toggleLabel(), b -> toggleView())
                     .bounds(panelX + 112, panelY + panelH - 26, 100, 20).build());
@@ -214,26 +214,26 @@ public final class SolveScreen extends RbScreen implements JeiPanelScreen {
         sections = List.copyOf(marks);
     }
 
-    /** 能否用带显示取整的报告（有成功结果与配方时）。 */
+    /** 能否用带浮点误差清理的报告（有成功结果与配方时）。 */
     private boolean canRebuildReport() {
         return result != null && result.success() && !recipes.isEmpty();
     }
 
-    private boolean snapActive() {
-        return snapEnabled && canRebuildReport();
+    private boolean cleanupActive() {
+        return cleanupEnabled && canRebuildReport();
     }
 
-    /** 注册名口径的报告；启用显示取整时按当前阈值重新生成。 */
+    /** 注册名口径的报告；启用误差消除时按当前有效数字位数重新生成。 */
     private String registryReport() {
-        if (!snapActive()) {
+        if (!cleanupActive()) {
             return report;
         }
-        if (snappedRegistryReport == null) {
-            snappedRegistryReport = Lang.report(ItemKeyMapper.prettyText(
+        if (cleanedRegistryReport == null) {
+            cleanedRegistryReport = Lang.report(ItemKeyMapper.prettyText(
                     TextReporter.formatPerTick(result, recipes,
-                            GraphLayoutConfig.valueSnapTolerance())));
+                            GraphLayoutConfig.valueSignificantDigits())));
         }
-        return snappedRegistryReport;
+        return cleanedRegistryReport;
     }
 
     private String currentReport() {
@@ -241,11 +241,11 @@ public final class SolveScreen extends RbScreen implements JeiPanelScreen {
         if (showRegistryNames) {
             return registry;
         }
-        if (snapActive()) {
-            if (snappedDisplayReport == null) {
-                snappedDisplayReport = toDisplayNames(registry);
+        if (cleanupActive()) {
+            if (cleanedDisplayReport == null) {
+                cleanedDisplayReport = toDisplayNames(registry);
             }
-            return snappedDisplayReport;
+            return cleanedDisplayReport;
         }
         if (displayReport == null) {
             displayReport = toDisplayNames(registry);
@@ -285,31 +285,44 @@ public final class SolveScreen extends RbScreen implements JeiPanelScreen {
         return Lang.c(showRegistryNames ? "名称: 注册名" : "名称: 显示名");
     }
 
-    private Component snapLabel() {
-        return Lang.c(snapEnabled ? "取整: 开" : "取整: 关");
+    private Component cleanupLabel() {
+        return Lang.c(cleanupEnabled ? "误差消除: 开" : "误差消除: 关");
     }
 
-    /** 切换显示取整：文本报告重新生成，流程图重算标签/设备数。 */
-    private void toggleSnap() {
-        snapEnabled = !snapEnabled;
-        if (snapButton != null) {
-            snapButton.setMessage(snapLabel());
+    /** 切换浮点误差清理：文本报告重新生成，流程图重算标签/设备数。 */
+    private void toggleCleanup() {
+        cleanupEnabled = !cleanupEnabled;
+        if (cleanupButton != null) {
+            cleanupButton.setMessage(cleanupLabel());
         }
         if (graph != null) {
-            graph.setSnapTolerance(snapEnabled ? GraphLayoutConfig.valueSnapTolerance() : 0.0);
+            graph.setFloatErrorDigits(cleanupEnabled ? GraphLayoutConfig.valueSignificantDigits() : 0);
         }
         rebuildLines();
     }
 
     // ---- 文本页右侧段落跳转栏 ----
 
-    /** 段落标题在右侧轨道上的 y 坐标（按折行后的行号占全文比例定位）。 */
-    private int sectionTickY(int displayLine) {
-        int total = Math.max(1, lines.size());
-        int top = textY + 6;
-        int bottom = textY + textH - 6;
-        double fraction = Math.max(0.0, Math.min(1.0, displayLine / (double) total));
-        return top + (int) Math.round(fraction * Math.max(0, bottom - top));
+    /** 跳转栏各段落刻度之间的垂直间距（像素）；空间不够时自动收紧。 */
+    private int sectionSpacing() {
+        int count = sections.size();
+        if (count <= 1) {
+            return 0;
+        }
+        int maxSpan = Math.max(0, textH - 16);
+        return Math.min(12, Math.max(1, maxSpan / (count - 1)));
+    }
+
+    /** 段落刻度在右侧轨道上的 y 坐标：上下均匀分布并整体垂直居中。 */
+    private int sectionTickY(int sectionIndex) {
+        int count = sections.size();
+        if (count <= 1) {
+            return textY + textH / 2;
+        }
+        int spacing = sectionSpacing();
+        int span = spacing * (count - 1);
+        int top = textY + textH / 2 - span / 2;
+        return top + sectionIndex * spacing;
     }
 
     private int railLeft() {
@@ -326,10 +339,14 @@ public final class SolveScreen extends RbScreen implements JeiPanelScreen {
                 || mouseY < textY || mouseY >= textY + textH) {
             return -1;
         }
+        int count = sections.size();
+        if (count == 1) {
+            return Math.abs(mouseY - sectionTickY(0)) <= 6.0 ? 0 : -1;
+        }
         int best = -1;
-        double bestDistance = 5.0;
-        for (int i = 0; i < sections.size(); i++) {
-            int tickY = sectionTickY(sections.get(i).displayLine());
+        double bestDistance = sectionSpacing() / 2.0 + 0.5;
+        for (int i = 0; i < count; i++) {
+            int tickY = sectionTickY(i);
             double distance = Math.abs(mouseY - tickY);
             if (distance <= bestDistance) {
                 bestDistance = distance;
@@ -368,7 +385,7 @@ public final class SolveScreen extends RbScreen implements JeiPanelScreen {
         }
         int x2 = railRight();
         for (int i = 0; i < sections.size(); i++) {
-            int y = sectionTickY(sections.get(i).displayLine);
+            int y = sectionTickY(i);
             int width = i == hovered ? 10 : (i == active ? 8 : 5);
             int color = i == hovered ? 0xFFFFFFFF
                     : (i == active ? AeStyle.ACCENT_LIGHT : 0xFF8A8A8A);
