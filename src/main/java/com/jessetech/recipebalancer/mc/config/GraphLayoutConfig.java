@@ -28,8 +28,8 @@ public final class GraphLayoutConfig {
     public static final ForgeConfigSpec.DoubleValue DIM_OPACITY;
     public static final ForgeConfigSpec.DoubleValue ZOOM_MIN;
     public static final ForgeConfigSpec.DoubleValue ZOOM_MAX;
-    /** 求解结果展示取整的黏附阈值（与整数距离不超过该值即显示为整数）。 */
-    public static final ForgeConfigSpec.DoubleValue VALUE_SNAP_TOLERANCE;
+    /** 求解结果展示清理浮点误差时保留的有效数字位数。 */
+    public static final ForgeConfigSpec.IntValue VALUE_SIGNIFICANT_DIGITS;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -69,12 +69,12 @@ public final class GraphLayoutConfig {
                 .comment("流程图缩放上限（0.5-6）。自动适配视野与滚轮缩放都不超过它。",
                         "Maximum zoom of the graph view.")
                 .defineInRange("zoomMax", 3.0, 0.5, 6.0);
-        VALUE_SNAP_TOLERANCE = builder
-                .comment("求解结果文本/流程图启用「取整」时，数值与最近整数的距离不超过该阈值就黏附到整数，",
-                        "用于消除 LP double 运算带来的浮点误差（如 2.0000000000000004 → 2）。",
-                        "Value snapping tolerance for the solve result text/graph when rounding is enabled;",
-                        "snaps values within this distance of an integer to eliminate LP double noise.")
-                .defineInRange("valueSnapTolerance", 1.0E-10, 0.0, 0.49);
+        VALUE_SIGNIFICANT_DIGITS = builder
+                .comment("求解结果文本/流程图启用「误差消除」时保留的有效数字位数：保留前 N 位，",
+                        "更低位上的 LP double 浮点噪声被舍掉（如 0.1234200000000012 → 0.12342、2.0000000000000004 → 2）。",
+                        "Significant digits kept when float-error cleanup is enabled for solve results;",
+                        "lower digits of LP double noise are rounded away.")
+                .defineInRange("valueSignificantDigits", 9, 1, 15);
 
         builder.comment("JEI 导入行为。",
                         "JEI import behaviour.")
@@ -220,12 +220,12 @@ public final class GraphLayoutConfig {
         }
     }
 
-    /** 显示取整黏附阈值；配置尚未加载时按默认值 1e-10 处理。 */
-    public static double valueSnapTolerance() {
+    /** 显示误差清理保留的有效数字位数；配置尚未加载时按默认值 9 处理。 */
+    public static int valueSignificantDigits() {
         try {
-            return VALUE_SNAP_TOLERANCE.get();
+            return VALUE_SIGNIFICANT_DIGITS.get();
         } catch (RuntimeException | LinkageError e) {
-            return 1.0E-10;
+            return 9;
         }
     }
 }

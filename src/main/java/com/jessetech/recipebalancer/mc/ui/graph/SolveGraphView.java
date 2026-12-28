@@ -3,9 +3,9 @@ package com.jessetech.recipebalancer.mc.ui.graph;
 import com.jessetech.recipebalancer.core.util.J8;
 
 import com.jessetech.recipebalancer.core.model.Constants;
+import com.jessetech.recipebalancer.core.model.FloatError;
 import com.jessetech.recipebalancer.core.model.Recipe;
 import com.jessetech.recipebalancer.core.model.SolveResult;
-import com.jessetech.recipebalancer.core.model.ValueRounding;
 import com.jessetech.recipebalancer.core.time.TimeExpression;
 import com.jessetech.recipebalancer.mc.config.GraphLayoutConfig;
 import com.jessetech.recipebalancer.mc.i18n.Lang;
@@ -66,8 +66,8 @@ public final class SolveGraphView {
     private double nodeGap = 38.0;
     /** 列间距基准；分层布局下用于列与列之间的距离。 */
     private double edgeNaturalLength = 84.0;
-    /** 显示取整黏附阈值：&lt;= 0 表示关闭。 */
-    private double snapTolerance;
+    /** 显示层浮点误差清理保留的有效数字位数：&lt;= 0 表示关闭。 */
+    private int significantDigits;
 
     private enum Category {
         INPUT, INTERMEDIATE, STARTUP, BYPRODUCT, TARGET
@@ -340,45 +340,45 @@ public final class SolveGraphView {
         for (GEdge edge : edges) {
             edge.reciprocal = hasReverse(edge);
         }
-        refreshSnappedValues();
+        refreshCleanedValues();
     }
 
-    /** 切换显示取整：重新计算节点设备数与边标签，工具提示在渲染时实时取值。 */
-    public void setSnapTolerance(double tolerance) {
-        double normalized = tolerance > 0.0 ? tolerance : 0.0;
-        if (Double.compare(snapTolerance, normalized) == 0) {
+    /** 切换浮点误差清理：重新计算节点设备数与边标签，工具提示在渲染时实时取值。 */
+    public void setFloatErrorDigits(int digits) {
+        int normalized = Math.max(0, digits);
+        if (significantDigits == normalized) {
             return;
         }
-        snapTolerance = normalized;
-        refreshSnappedValues();
+        significantDigits = normalized;
+        refreshCleanedValues();
     }
 
-    public double snapTolerance() {
-        return snapTolerance;
+    public int floatErrorDigits() {
+        return significantDigits;
     }
 
-    private void refreshSnappedValues() {
+    private void refreshCleanedValues() {
         for (Map.Entry<Integer, GNode> entry : recipeNodes.entrySet()) {
             entry.getValue().machines = machinesOf(entry.getKey());
         }
         for (GEdge edge : edges) {
-            edge.label = TimeExpression.formatCompact(snap(edge.flow)) + "/t";
+            edge.label = TimeExpression.formatCompact(clean(edge.flow)) + "/t";
         }
     }
 
     private long machinesOf(int recipeIndex) {
         double usage = result.recipeRates().get(recipeIndex) * recipes.get(recipeIndex).time();
-        return (long) Math.ceil(snap(usage));
+        return (long) Math.ceil(clean(usage));
     }
 
-    /** 显示取整：阈值关闭时原样返回。 */
-    private double snap(double value) {
-        return ValueRounding.snap(value, snapTolerance);
+    /** 按有效数字位数清理浮点噪声；关闭时原样返回。 */
+    private double clean(double value) {
+        return FloatError.clean(value, significantDigits);
     }
 
-    /** 工具提示等处的完整数值格式（套用显示取整）。 */
+    /** 工具提示等处的完整数值格式（套用浮点误差清理）。 */
     private String formatValue(double value) {
-        return TimeExpression.formatEditableNumber(snap(value));
+        return TimeExpression.formatEditableNumber(clean(value));
     }
 
     private GNode material(String key, Set<String> external, Set<String> byproducts,
