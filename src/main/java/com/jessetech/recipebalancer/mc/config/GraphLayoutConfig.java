@@ -21,6 +21,8 @@ public final class GraphLayoutConfig {
     public static final ForgeConfigSpec.DoubleValue DIM_OPACITY;
     public static final ForgeConfigSpec.DoubleValue ZOOM_MIN;
     public static final ForgeConfigSpec.DoubleValue ZOOM_MAX;
+    /** 求解结果展示取整的黏附阈值（与整数距离不超过该值即显示为整数）。 */
+    public static final ForgeConfigSpec.DoubleValue VALUE_SNAP_TOLERANCE;
 
     /** JEI 导入时是否把源配方耗时预填到耗时格（总开关）。 */
     public static final ForgeConfigSpec.BooleanValue PREFILL_RECIPE_TIME;
@@ -67,6 +69,12 @@ public final class GraphLayoutConfig {
                 .comment("流程图缩放上限（0.5-6）。自动适配视野与滚轮缩放都不超过它。",
                         "Maximum zoom of the graph view.")
                 .defineInRange("zoomMax", 3.0, 0.5, 6.0);
+        VALUE_SNAP_TOLERANCE = builder
+                .comment("求解结果文本/流程图启用「取整」时，数值与最近整数的距离不超过该阈值就黏附到整数，",
+                        "用于消除 LP double 运算带来的浮点误差（如 2.0000000000000004 → 2）。",
+                        "Value snapping tolerance for the solve result text/graph when rounding is enabled;",
+                        "snaps values within this distance of an integer to eliminate LP double noise.")
+                .defineInRange("valueSnapTolerance", 1.0E-10, 0.0, 0.49);
 
         builder.comment("JEI 导入行为。",
                         "JEI import behaviour.")
@@ -144,6 +152,15 @@ public final class GraphLayoutConfig {
             return PREFILL_MACHINE_BASE_TIME.get();
         } catch (RuntimeException | LinkageError e) {
             return true;
+        }
+    }
+
+    /** 显示取整黏附阈值；配置尚未加载时按默认值 1e-10 处理。 */
+    public static double valueSnapTolerance() {
+        try {
+            return VALUE_SNAP_TOLERANCE.get();
+        } catch (RuntimeException | LinkageError e) {
+            return 1.0E-10;
         }
     }
 }

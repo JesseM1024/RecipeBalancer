@@ -3,6 +3,7 @@ package com.jessetech.recipebalancer.core.report;
 import com.jessetech.recipebalancer.core.model.Constants;
 import com.jessetech.recipebalancer.core.model.Recipe;
 import com.jessetech.recipebalancer.core.model.SolveResult;
+import com.jessetech.recipebalancer.core.model.ValueRounding;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -34,16 +35,26 @@ public final class TextReporter {
 
     /** 默认报告：流量沿用 Python 的每秒语义（供金标准对拍/导出）。 */
     public static String format(SolveResult solution, List<Recipe> recipes) {
-        return format(solution, recipes, 1.0, false);
+        return format(solution, recipes, 1.0, false, 0.0);
     }
 
     /** MC 结果页：所有流量/速率统一显示 /t，与流程图一致。 */
     public static String formatPerTick(SolveResult solution, List<Recipe> recipes) {
-        return format(solution, recipes, 1.0 / 20.0, true);
+        return formatPerTick(solution, recipes, 0.0);
+    }
+
+    /**
+     * MC 结果页，带显示取整黏附。
+     *
+     * @param snapTolerance 与整数的黏附阈值（&lt;= 0 表示关闭）
+     */
+    public static String formatPerTick(SolveResult solution, List<Recipe> recipes,
+                                       double snapTolerance) {
+        return format(solution, recipes, 1.0 / 20.0, true, snapTolerance);
     }
 
     private static String format(SolveResult solution, List<Recipe> recipes,
-                                 double flowScale, boolean perTick) {
+                                 double flowScale, boolean perTick, double snapTolerance) {
         if (!solution.success()) {
             return "\n求解失败:\n" + solution.message() + "\n";
         }
@@ -64,7 +75,7 @@ public final class TextReporter {
             }
             Recipe recipe = recipes.get(index);
 
-            double parallel = rate * recipe.time();
+            double parallel = ValueRounding.snap(rate * recipe.time(), snapTolerance);
             long required = ceilToLong(parallel);
             totalMachineCount = saturatedAdd(totalMachineCount, required);
 
@@ -80,11 +91,13 @@ public final class TextReporter {
             String suffix = perTick ? "  /t" : "";
             for (Map.Entry<String, Double> entry : recipe.sourceList().entrySet()) {
                 lines.add("  - " + entry.getKey() + ": "
-                        + fixed3(entry.getValue() * rate * flowScale) + suffix);
+                        + fixed3(ValueRounding.snap(entry.getValue() * rate * flowScale,
+                        snapTolerance)) + suffix);
             }
             for (Map.Entry<String, Double> entry : recipe.productList().entrySet()) {
                 lines.add("  + " + entry.getKey() + ": "
-                        + fixed3(entry.getValue() * rate * flowScale) + suffix);
+                        + fixed3(ValueRounding.snap(entry.getValue() * rate * flowScale,
+                        snapTolerance)) + suffix);
             }
         }
 
@@ -133,22 +146,22 @@ public final class TextReporter {
         lines.add("");
         lines.add(">>自增殖配方启动库存");
         lines.add("");
-        appendAmounts(lines, solution.inferredInitialInventory());
+        appendAmounts(lines, solution.inferredInitialInventory(), snapTolerance);
 
         lines.add("");
         lines.add(">>完美循环启动投料（最小集合）");
         lines.add("");
-        appendAmounts(lines, solution.bootstrapInventory());
+        appendAmounts(lines, solution.bootstrapInventory(), snapTolerance);
 
         lines.add("");
         lines.add(perTick ? ">>原料输入（/t）" : ">>原料输入");
         lines.add("");
-        appendAmounts(lines, solution.externalInputs(), flowScale, perTick);
+        appendAmounts(lines, solution.externalInputs(), flowScale, perTick, snapTolerance);
 
         lines.add("");
         lines.add(perTick ? ">>副产物产出（/t）" : ">>副产物产出");
         lines.add("");
-        appendAmounts(lines, solution.finalOutputs(), flowScale, perTick);
+        appendAmounts(lines, solution.finalOutputs(), flowScale, perTick, snapTolerance);
 
         lines.add("");
         lines.add(">>设备统计");
@@ -170,12 +183,15 @@ public final class TextReporter {
             }
             if (details.size() > 1) {
                 lines.add("");
-                lines.add("   实际并行数和: " + fixed3(parallelSum));
+                lines.add("   实际并行数和: "
+                        + fixed3(ValueRounding.snap(parallelSum, snapTolerance)));
                 lines.add("");
-                lines.add("   最小设备数和: " + ceilToLong(parallelSum));
+                lines.add("   最小设备数和: " + ceilToLong(
+                        ValueRounding.snap(parallelSum, snapTolerance)));
                 lines.add("   单配方设备数和: " + requiredSum);
             }
-            minEquipmentParallel = saturatedAdd(minEquipmentParallel, ceilToLong(parallelSum));
+            minEquipmentParallel = saturatedAdd(minEquipmentParallel, ceilToLong(
+                    ValueRounding.snap(parallelSum, snapTolerance)));
         }
 
         lines.add("");
@@ -189,25 +205,28 @@ public final class TextReporter {
         return builder.toString();
     }
 
-    private static void appendAmounts(List<String> lines, Map<String, Double> amounts) {
+    private static void appendAmounts(List<String> lines, Map<String, Double> amounts,
+                                      double snapTolerance) {
         if (amounts.isEmpty()) {
             lines.add("无");
             return;
         }
         for (Map.Entry<String, Double> entry : new TreeMap<>(amounts).entrySet()) {
-            lines.add("  " + entry.getKey() + ": " + fixed3(entry.getValue()));
+            lines.add("  " + entry.getKey() + ": "
+                    + fixed3(ValueRounding.snap(entry.getValue(), snapTolerance)));
         }
     }
 
     private static void appendAmounts(List<String> lines, Map<String, Double> amounts,
-                                      double scale, boolean perTick) {
+                                      double scale, boolean perTick, double snapTolerance) {
         if (amounts.isEmpty()) {
             lines.add("无");
             return;
         }
         String suffix = perTick ? "  /t" : "";
         for (Map.Entry<String, Double> entry : new TreeMap<>(amounts).entrySet()) {
-            lines.add("  " + entry.getKey() + ": " + fixed3(entry.getValue() * scale) + suffix);
+            lines.add("  " + entry.getKey() + ": "
+                    + fixed3(ValueRounding.snap(entry.getValue() * scale, snapTolerance)) + suffix);
         }
     }
 
