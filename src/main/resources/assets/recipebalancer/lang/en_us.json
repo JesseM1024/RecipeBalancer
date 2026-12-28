@@ -325,7 +325,7 @@
   "JEI 未安装，快捷功能不可用": "JEI is not installed; JEI shortcuts are unavailable",
   "误差消除: 开": "Error cleanup: On",
   "误差消除: 关": "Error cleanup: Off",
-  "确认删除": "Confirm delete",
+  "确认?": "Confirm?",
   "再次点击「删除」确认删除: %s": "Click Delete again to confirm removing: %s",
   "recipebalancer.configuration.valueSignificantDigits": "Error-cleanup significant digits",
   "recipebalancer.configuration.valueSignificantDigits.tooltip": "Significant digits kept when float-error cleanup is enabled for solve results; lower digits of LP double noise are rounded away (e.g. 0.1234200000000012 → 0.12342, 2.0000000000000004 → 2)."
