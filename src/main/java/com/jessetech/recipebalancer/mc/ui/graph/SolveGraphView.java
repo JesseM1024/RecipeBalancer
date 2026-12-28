@@ -3,6 +3,7 @@ package com.jessetech.recipebalancer.mc.ui.graph;
 import com.jessetech.recipebalancer.core.model.Constants;
 import com.jessetech.recipebalancer.core.model.Recipe;
 import com.jessetech.recipebalancer.core.model.SolveResult;
+import com.jessetech.recipebalancer.core.model.ValueRounding;
 import com.jessetech.recipebalancer.core.time.TimeExpression;
 import com.jessetech.recipebalancer.mc.config.GraphLayoutConfig;
 import com.jessetech.recipebalancer.mc.i18n.Lang;
@@ -64,6 +65,8 @@ public final class SolveGraphView {
     private double nodeGap = 38.0;
     /** 列间距基准；分层布局下用于列与列之间的距离。 */
     private double edgeNaturalLength = 84.0;
+    /** 显示取整黏附阈值：&lt;= 0 表示关闭。 */
+    private double snapTolerance;
 
     private enum Category {
         INPUT, INTERMEDIATE, STARTUP, BYPRODUCT, TARGET
@@ -190,7 +193,7 @@ public final class SolveGraphView {
         final String key;
         final int recipeId;
         final Category category;
-        final long machines;
+        long machines;
         String displayName;
         String initial;
         String label;
@@ -214,7 +217,7 @@ public final class SolveGraphView {
         final GNode to;
         final double flow;
         final String material;
-        final String label;
+        String label;
         boolean reciprocal;
         /** 回边：分层时被打断的环边，画面里从右往左，用弧线绘制。 */
         boolean back;
@@ -228,7 +231,6 @@ public final class SolveGraphView {
             this.to = to;
             this.flow = flow;
             this.material = material;
-            this.label = TimeExpression.formatCompact(flow) + "/t";
         }
     }
 
@@ -307,7 +309,7 @@ public final class SolveGraphView {
             }
             Recipe recipe = recipes.get(index);
             GNode node = new GNode(true, recipe.equType(), index, null,
-                    (long) Math.ceil(rate * recipe.time()));
+                    machinesOf(index));
             node.displayName = ItemKeyMapper.displayName(recipe.equType());
             node.initial = node.key.isBlank() ? "?" : shortInitial(node.displayName);
             node.hasIcon = !node.key.isBlank() && !ItemKeyMapper.stack(node.key).isEmpty();
@@ -337,6 +339,45 @@ public final class SolveGraphView {
         for (GEdge edge : edges) {
             edge.reciprocal = hasReverse(edge);
         }
+        refreshSnappedValues();
+    }
+
+    /** 切换显示取整：重新计算节点设备数与边标签，工具提示在渲染时实时取值。 */
+    public void setSnapTolerance(double tolerance) {
+        double normalized = tolerance > 0.0 ? tolerance : 0.0;
+        if (Double.compare(snapTolerance, normalized) == 0) {
+            return;
+        }
+        snapTolerance = normalized;
+        refreshSnappedValues();
+    }
+
+    public double snapTolerance() {
+        return snapTolerance;
+    }
+
+    private void refreshSnappedValues() {
+        for (Map.Entry<Integer, GNode> entry : recipeNodes.entrySet()) {
+            entry.getValue().machines = machinesOf(entry.getKey());
+        }
+        for (GEdge edge : edges) {
+            edge.label = TimeExpression.formatCompact(snap(edge.flow)) + "/t";
+        }
+    }
+
+    private long machinesOf(int recipeIndex) {
+        double usage = result.recipeRates().get(recipeIndex) * recipes.get(recipeIndex).time();
+        return (long) Math.ceil(snap(usage));
+    }
+
+    /** 显示取整：阈值关闭时原样返回。 */
+    private double snap(double value) {
+        return ValueRounding.snap(value, snapTolerance);
+    }
+
+    /** 工具提示等处的完整数值格式（套用显示取整）。 */
+    private String formatValue(double value) {
+        return TimeExpression.formatEditableNumber(snap(value));
     }
 
     private GNode material(String key, Set<String> external, Set<String> byproducts,
@@ -1311,7 +1352,7 @@ public final class SolveGraphView {
             lines.add(Lang.c(nodeLabel(edge.from) + " → " + nodeLabel(edge.to))
                     .withStyle(ChatFormatting.GRAY));
             lines.add(Lang.c("流量: %s /t",
-                    TimeExpression.formatEditableNumber(edge.flow)));
+                    formatValue(edge.flow)));
             graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
         }
     }
@@ -1377,21 +1418,21 @@ public final class SolveGraphView {
                 ItemKeyMapper.displayName(recipe.equType())).withStyle(ChatFormatting.BOLD));
         double perSecond = result.recipeRates().get(node.recipeId);
         lines.add(Lang.c("设备并行: %s  设备数: %s",
-                        TimeExpression.formatEditableNumber(perSecond * recipe.time()),
+                        formatValue(perSecond * recipe.time()),
                         node.machines)
                 .withStyle(ChatFormatting.GRAY));
         double ratePerTick = perSecond / 20.0;
         lines.add(Lang.c("运行速率: %s /t",
-                TimeExpression.formatEditableNumber(ratePerTick)));
+                formatValue(ratePerTick)));
         lines.add(Lang.c("输入 (/t):").withStyle(ChatFormatting.GREEN));
         for (Map.Entry<String, Double> entry : recipe.sourceList().entrySet()) {
             lines.add(Lang.c("  - %s × %s", ItemKeyMapper.displayName(entry.getKey()),
-                    TimeExpression.formatEditableNumber(entry.getValue() * ratePerTick)));
+                    formatValue(entry.getValue() * ratePerTick)));
         }
         lines.add(Lang.c("输出 (/t):").withStyle(ChatFormatting.GOLD));
         for (Map.Entry<String, Double> entry : recipe.productList().entrySet()) {
             lines.add(Lang.c("  + %s × %s", ItemKeyMapper.displayName(entry.getKey()),
-                    TimeExpression.formatEditableNumber(entry.getValue() * ratePerTick)));
+                    formatValue(entry.getValue() * ratePerTick)));
         }
         return lines;
     }
@@ -1413,13 +1454,13 @@ public final class SolveGraphView {
             }
         }
         lines.add(Lang.c("生成: %s /t  消耗: %s /t",
-                TimeExpression.formatEditableNumber(produced),
-                TimeExpression.formatEditableNumber(consumed)));
+                formatValue(produced),
+                formatValue(consumed)));
         if (node.category == Category.TARGET) {
             Double target = targets.get(node.key);
             if (target != null) {
                 lines.add(Lang.c("目标: %s /t",
-                                TimeExpression.formatEditableNumber(target))
+                                formatValue(target))
                         .withStyle(ChatFormatting.LIGHT_PURPLE));
             }
         }
@@ -1427,7 +1468,7 @@ public final class SolveGraphView {
             Double amount = result.externalInputs().get(node.key);
             if (amount != null) {
                 lines.add(Lang.c("外部输入: %s /t",
-                                TimeExpression.formatEditableNumber(amount / 20.0))
+                                formatValue(amount / 20.0))
                         .withStyle(ChatFormatting.GREEN));
             }
         }
@@ -1435,7 +1476,7 @@ public final class SolveGraphView {
             Double amount = result.bootstrapInventory().get(node.key);
             if (amount != null) {
                 lines.add(Lang.c("启动库存: %s",
-                                TimeExpression.formatEditableNumber(amount))
+                                formatValue(amount))
                         .withStyle(ChatFormatting.RED));
             }
         }
@@ -1443,7 +1484,7 @@ public final class SolveGraphView {
             Double amount = result.finalOutputs().get(node.key);
             if (amount != null) {
                 lines.add(Lang.c("副产物: %s /t",
-                                TimeExpression.formatEditableNumber(amount / 20.0))
+                                formatValue(amount / 20.0))
                         .withStyle(ChatFormatting.YELLOW));
             }
         }
