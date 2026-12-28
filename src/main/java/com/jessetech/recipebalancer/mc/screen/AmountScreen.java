@@ -131,8 +131,10 @@ public final class AmountScreen extends RbScreen implements JeiPanelScreen {
         // 空槽位（无物质）先聚焦物质种类；已有物质时直接聚焦数量
         if (amountEditable && amountBox != null && !itemKey.isEmpty()) {
             setListener(amountBox);
+            amountBox.setFocused2(true);
         } else {
             setListener(keyBox);
+            keyBox.setFocused2(true);
         }
     }
 
