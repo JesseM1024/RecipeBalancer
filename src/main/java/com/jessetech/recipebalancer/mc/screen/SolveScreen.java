@@ -2,6 +2,8 @@ package com.jessetech.recipebalancer.mc.screen;
 
 import com.jessetech.recipebalancer.core.model.Recipe;
 import com.jessetech.recipebalancer.core.model.SolveResult;
+import com.jessetech.recipebalancer.core.report.TextReporter;
+import com.jessetech.recipebalancer.mc.config.GraphLayoutConfig;
 import com.jessetech.recipebalancer.mc.i18n.Lang;
 import com.jessetech.recipebalancer.mc.itemmap.ItemKeyMapper;
 import com.jessetech.recipebalancer.mc.ui.AeStyle;
@@ -48,11 +50,42 @@ public final class SolveScreen extends Screen implements JeiPanelScreen {
     private Button toggleButton;
     private Button namesButton;
     private Button layoutButton;
+    private Button snapButton;
 
     /** 名称显示口径：false = 显示名（默认，如「煤炭」），true = 注册名（如 minecraft:coal）。 */
     private boolean showRegistryNames;
     /** 显示名口径的报告，切到显示名时惰性生成后缓存。 */
     private String displayReport;
+    /** 启用显示取整时重新生成的注册名报告（文本页）。 */
+    private String snappedRegistryReport;
+    /** 启用显示取整时的显示名报告。 */
+    private String snappedDisplayReport;
+    /** 显示取整按钮状态：把与整数距离不超过阈值的数值黏附到整数。 */
+    private boolean snapEnabled = true;
+
+    /** 文本页原始行文本与每行在折行后的起始行号，用于右侧段落跳转。 */
+    private final List<String> rawLines = new ArrayList<>();
+    private final List<Integer> rawLineStart = new ArrayList<>();
+    private List<SectionMark> sections = List.of();
+
+    private record SectionMark(String title, int displayLine) {
+    }
+
+    /** 右侧跳转栏可识别的报告段落标题（中文源文本；比较时按当前语言翻译）。 */
+    private static final String[] SECTION_TITLES = {
+            "配方运行方案（流量单位 /t）",
+            "配方运行方案",
+            ">>自动检测外部原料",
+            ">>循环亏损物质（检测结果）",
+            ">>亏损环涉及的物质",
+            ">>自增殖配方启动库存",
+            ">>完美循环启动投料（最小集合）",
+            ">>原料输入（/t）",
+            ">>原料输入",
+            ">>副产物产出（/t）",
+            ">>副产物产出",
+            ">>设备统计",
+    };
 
     /** 报告里的注册名 token：{@code namespace:path}；只可能是整合包里真实存在的物品/机器。 */
     private static final Pattern REGISTRY_ID =
@@ -114,12 +147,17 @@ public final class SolveScreen extends Screen implements JeiPanelScreen {
         rebuildLines();
         graph = success && result != null
                 ? new SolveGraphView(result, recipes, targets, inventoryEnabled) : null;
+        if (graph != null) {
+            graph.setSnapTolerance(snapEnabled ? GraphLayoutConfig.valueSnapTolerance() : 0.0);
+        }
 
         addRenderableWidget(Button.builder(Lang.c("返回编码"), b -> minecraft.setScreen(parent))
                 .bounds(panelX + 8, panelY + panelH - 26, 100, 20).build());
         namesButton = addRenderableWidget(Button.builder(namesLabel(), b -> toggleNames())
                 .bounds(panelX + 216, panelY + panelH - 26, 110, 20).build());
         namesButton.visible = !graphMode;
+        snapButton = addRenderableWidget(Button.builder(snapLabel(), b -> toggleSnap())
+                .bounds(panelX + 330, panelY + panelH - 26, 96, 20).build());
         if (graph != null) {
             toggleButton = addRenderableWidget(Button.builder(toggleLabel(), b -> toggleView())
                     .bounds(panelX + 112, panelY + panelH - 26, 100, 20).build());
@@ -131,9 +169,13 @@ public final class SolveScreen extends Screen implements JeiPanelScreen {
 
     /** 按当前名称口径把报告拆成可绘制的行；切换名称时整页重排。 */
     private void rebuildLines() {
-        int wrapWidth = Math.max(80, panelW - 20);
+        int wrapWidth = Math.max(80, panelW - 36);
         List<FormattedCharSequence> built = new ArrayList<>();
+        rawLines.clear();
+        rawLineStart.clear();
         for (String raw : currentReport().split("\n", -1)) {
+            rawLines.add(raw);
+            rawLineStart.add(built.size());
             if (raw.isEmpty()) {
                 built.add(FormattedCharSequence.EMPTY);
             } else {
@@ -141,14 +183,69 @@ public final class SolveScreen extends Screen implements JeiPanelScreen {
             }
         }
         lines = built;
+        computeSections();
+    }
+
+    /** 从原始报告行中找出可跳转的段落标题并记录其折行后的起始行。 */
+    private void computeSections() {
+        List<SectionMark> marks = new ArrayList<>();
+        String minTotalPrefix = Lang.t(">>最小总设备数");
+        for (int i = 0; i < rawLines.size(); i++) {
+            String title = rawLines.get(i).trim();
+            if (title.isEmpty()) {
+                continue;
+            }
+            boolean match = title.startsWith(minTotalPrefix);
+            if (!match) {
+                for (String key : SECTION_TITLES) {
+                    if (title.equals(Lang.t(key))) {
+                        match = true;
+                        break;
+                    }
+                }
+            }
+            if (match) {
+                marks.add(new SectionMark(title, rawLineStart.get(i)));
+            }
+        }
+        sections = List.copyOf(marks);
+    }
+
+    /** 能否用带显示取整的报告（有成功结果与配方时）。 */
+    private boolean canRebuildReport() {
+        return result != null && result.success() && !recipes.isEmpty();
+    }
+
+    private boolean snapActive() {
+        return snapEnabled && canRebuildReport();
+    }
+
+    /** 注册名口径的报告；启用显示取整时按当前阈值重新生成。 */
+    private String registryReport() {
+        if (!snapActive()) {
+            return report;
+        }
+        if (snappedRegistryReport == null) {
+            snappedRegistryReport = Lang.report(ItemKeyMapper.prettyText(
+                    TextReporter.formatPerTick(result, recipes,
+                            GraphLayoutConfig.valueSnapTolerance())));
+        }
+        return snappedRegistryReport;
     }
 
     private String currentReport() {
+        String registry = registryReport();
         if (showRegistryNames) {
-            return report;
+            return registry;
+        }
+        if (snapActive()) {
+            if (snappedDisplayReport == null) {
+                snappedDisplayReport = toDisplayNames(registry);
+            }
+            return snappedDisplayReport;
         }
         if (displayReport == null) {
-            displayReport = toDisplayNames(report);
+            displayReport = toDisplayNames(registry);
         }
         return displayReport;
     }
@@ -183,6 +280,102 @@ public final class SolveScreen extends Screen implements JeiPanelScreen {
 
     private Component namesLabel() {
         return Lang.c(showRegistryNames ? "名称: 注册名" : "名称: 显示名");
+    }
+
+    private Component snapLabel() {
+        return Lang.c(snapEnabled ? "取整: 开" : "取整: 关");
+    }
+
+    /** 切换显示取整：文本报告重新生成，流程图重算标签/设备数。 */
+    private void toggleSnap() {
+        snapEnabled = !snapEnabled;
+        if (snapButton != null) {
+            snapButton.setMessage(snapLabel());
+        }
+        if (graph != null) {
+            graph.setSnapTolerance(snapEnabled ? GraphLayoutConfig.valueSnapTolerance() : 0.0);
+        }
+        rebuildLines();
+    }
+
+    // ---- 文本页右侧段落跳转栏 ----
+
+    /** 段落标题在右侧轨道上的 y 坐标（按折行后的行号占全文比例定位）。 */
+    private int sectionTickY(int displayLine) {
+        int total = Math.max(1, lines.size());
+        int top = textY + 6;
+        int bottom = textY + textH - 6;
+        double fraction = Math.max(0.0, Math.min(1.0, displayLine / (double) total));
+        return top + (int) Math.round(fraction * Math.max(0, bottom - top));
+    }
+
+    private int railLeft() {
+        return panelX + panelW - 16;
+    }
+
+    private int railRight() {
+        return panelX + panelW - 5;
+    }
+
+    /** 命中右侧跳转栏上的某个段落刻度，-1 表示未命中。 */
+    private int sectionAt(double mouseX, double mouseY) {
+        if (sections.isEmpty() || mouseX < railLeft() || mouseX > railRight() + 1
+                || mouseY < textY || mouseY >= textY + textH) {
+            return -1;
+        }
+        int best = -1;
+        double bestDistance = 5.0;
+        for (int i = 0; i < sections.size(); i++) {
+            int tickY = sectionTickY(sections.get(i).displayLine());
+            double distance = Math.abs(mouseY - tickY);
+            if (distance <= bestDistance) {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    private double maxScroll() {
+        int lineHeight = font.lineHeight + 1;
+        return Math.max(0, lines.size() * lineHeight - textH);
+    }
+
+    private void jumpToSection(int section) {
+        if (section < 0 || section >= sections.size()) {
+            return;
+        }
+        int lineHeight = font.lineHeight + 1;
+        scroll = Math.max(0, Math.min(maxScroll(),
+                sections.get(section).displayLine * (double) lineHeight));
+    }
+
+    private void drawSectionRail(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (sections.isEmpty() || maxScroll() <= 0) {
+            return;
+        }
+        int lineHeight = font.lineHeight + 1;
+        int scrollLine = (int) Math.round(scroll / lineHeight);
+        int hovered = sectionAt(mouseX, mouseY);
+        int active = -1;
+        for (int i = 0; i < sections.size(); i++) {
+            if (sections.get(i).displayLine <= scrollLine + 1) {
+                active = i;
+            }
+        }
+        int x2 = railRight();
+        for (int i = 0; i < sections.size(); i++) {
+            int y = sectionTickY(sections.get(i).displayLine);
+            int width = i == hovered ? 10 : (i == active ? 8 : 5);
+            int color = i == hovered ? 0xFFFFFFFF
+                    : (i == active ? AeStyle.ACCENT_LIGHT : 0xFF8A8A8A);
+            graphics.fill(x2 - width, y, x2, y + 1, color);
+        }
+        if (hovered >= 0) {
+            graphics.renderComponentTooltip(font,
+                    List.of(Component.literal(sections.get(hovered).title())),
+                    mouseX, mouseY);
+        }
     }
 
     /** 段落标题按 {@link #titleColor(String)} 上色，其余行保持默认正文色。 */
@@ -299,6 +492,8 @@ public final class SolveScreen extends Screen implements JeiPanelScreen {
             graphics.drawString(font, Lang.t("滚轮滚动"),
                     panelX + panelW - 64, panelY + panelH - 21, AeStyle.MUTED, false);
         }
+        // 工具栏提示本身也是 tooltip，放在最后画，避免被「滚轮滚动」等文字压住
+        drawSectionRail(graphics, mouseX, mouseY);
     }
 
     private void renderGraph(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -332,6 +527,13 @@ public final class SolveScreen extends Screen implements JeiPanelScreen {
             // 右键点空白处取消选中；点节点则保留
             graph.clearSelectionOnRightClick(mouseX, mouseY);
             return true;
+        }
+        if (!graphMode && button == 0) {
+            int section = sectionAt(mouseX, mouseY);
+            if (section >= 0) {
+                jumpToSection(section);
+                return true;
+            }
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }

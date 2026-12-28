@@ -31,9 +31,9 @@ public record SolveOptions(Set<String> rawMaterials,
         }
     }
 
-    /** 与 Python 默认参数一致：不声明原料/库存/禁用，machine 目标，三个自动开关默认开。 */
+    /** 与 Python 默认参数一致：不声明原料/库存/禁用，machine 目标；三个自动开关默认开。 */
     public static SolveOptions defaults() {
         return new SolveOptions(Set.of(), Map.of(), Set.of(), Set.of(),
-                Objective.MACHINE, true, true, false);
+                Objective.MACHINE, true, true, true);
     }
 }

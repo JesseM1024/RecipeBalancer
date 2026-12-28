@@ -322,5 +322,11 @@
   "这里需要一个数字": "Expected a number here",
   "非法数字": "Invalid number",
   "RecipeBalancer: 没有玩家时无法创建容器界面": "RecipeBalancer: cannot create container screen without a player",
-  "JEI 未安装，快捷功能不可用": "JEI is not installed; JEI shortcuts are unavailable"
+  "JEI 未安装，快捷功能不可用": "JEI is not installed; JEI shortcuts are unavailable",
+  "取整: 开": "Rounding: On",
+  "取整: 关": "Rounding: Off",
+  "确认删除": "Confirm delete",
+  "再次点击「删除」确认删除: %s": "Click Delete again to confirm removing: %s",
+  "recipebalancer.configuration.valueSnapTolerance": "Value snap tolerance",
+  "recipebalancer.configuration.valueSnapTolerance.tooltip": "Distance to the nearest integer under which displayed solve values snap to that integer (eliminates LP double noise)."
 }

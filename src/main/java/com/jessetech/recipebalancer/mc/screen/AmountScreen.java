@@ -126,7 +126,8 @@ public final class AmountScreen extends Screen implements JeiPanelScreen {
         addRenderableWidget(Button.builder(Lang.c("确定"), b -> confirm())
                 .bounds(panelX + panelW - 108, panelY + panelH - 26, 100, 20).build());
 
-        if (amountEditable && amountBox != null) {
+        // 空槽位（无物质）先聚焦物质种类；已有物质时直接聚焦数量
+        if (amountEditable && amountBox != null && !itemKey.isEmpty()) {
             setInitialFocus(amountBox);
         } else {
             setInitialFocus(keyBox);
